@@ -142,6 +142,7 @@
       const pane = $(map[k]);
       if (pane) pane.classList.toggle('active', k === viewName);
     });
+    document.querySelector('.workspace-body').scrollTop = 0; // a new page begins at its top
     updateWorkspaceHeader();
     if (viewName === 'dock') dockPage.sync();
     else dockPage.close();

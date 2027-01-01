@@ -5,6 +5,7 @@
   const SIN_E = 0.3746066, COS_E = 0.9271839;
   // The picture, in units, and where in it the dog stands: room for its widest clip, and for the Z's above it
   const W = 188, H = 172, OX = 94, OY = 140;
+  const LOW = 6; // one looks down on it, so its front paws come below the line it stands on: this much more than with others
   let wasm = null;
 
   const CLIPS = [
@@ -78,7 +79,7 @@
     paint() {
       const u = UNIT * this.scale * this.dpr, w = Math.ceil(W * u), h = Math.ceil(H * u), ox = OX * u, oy = OY * u;
       const at = wasm.picture(this.me, w, h, ox, oy, u, this.style.presetId === 'line' ? 1 : 0, this.shadow ? 1 : 0);
-      return { canvas: Pets.putPixels(this, wasm.memory, at, w, h), w, h, ox, oy };
+      return { canvas: Pets.putPixels(this, wasm.memory, at, w, h), w, h, ox, oy: oy + LOW * u };
     }
     // The ball beside it: { x, y, front } with its own little picture, or null.
     drawBall(ctx) {
@@ -131,7 +132,7 @@
     }
     head() {
       const u = UNIT * this.scale, ahead = 24, high = this.lying() ? 20 : 47, yaw = this.yaw || 0;
-      return { x: Math.sin(yaw) * ahead * u, y: -(high * COS_E - Math.cos(yaw) * ahead * SIN_E) * u, r: 17 * u };
+      return { x: Math.sin(yaw) * ahead * u, y: -(high * COS_E - Math.cos(yaw) * ahead * SIN_E + LOW) * u, r: 17 * u };
     }
     free() {
       wasm.leave(this.me);
