@@ -42,13 +42,13 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, in: page 
   check((await ink()) > 3000, 'and everything is back');
 
   const panel = () => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('settings/'));
-  panel().setPosition(60, 30);
+  panel().setPosition(20, 40); // (a Mac with a small screen does not let it hang over the edge)
   await wait(0.3);
   await panel().webContents.executeJavaScript("setTimeout(() => document.getElementById('btnClose').click(), 50); 0"); // (a page that is gone does not answer)
   await until(() => !panel(), 5, 'the settings to be gone, not only out of sight');
   choose('打开 MeowCursor 面板');
   await until(() => panel() && panel().isVisible(), 5, 'the settings to come back');
-  check(panel() && panel().getPosition().join() === '60,30', `the settings are where they were: ${panel() && panel().getPosition()}`);
+  check(panel() && panel().getPosition().join() === '20,40', `the settings are where they were: ${panel() && panel().getPosition()}`);
 
   // An afternoon of snow in a second, then the last minute of the year.
   await page(`(() => {

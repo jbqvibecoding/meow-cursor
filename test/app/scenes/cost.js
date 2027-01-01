@@ -16,7 +16,7 @@ module.exports = async ({ W, H, real, app, desk, mouse, wait, until, check, sett
     if (!real) return list;
     const text = WIN
       ? execFileSync('powershell', ['-NoProfile', '-Command', "Get-Process win-hook, dwm -ErrorAction SilentlyContinue | % { '{0} {1} {2}' -f $_.TotalProcessorTime.TotalSeconds.ToString([cultureinfo]::InvariantCulture), ($_.PrivateMemorySize64 / 1KB), $_.ProcessName }"], { encoding: 'utf8' })
-      : execFileSync('sh', ['-c', "ps -axo time=,rss=,comm= | grep 'mac-hook$\\|WindowServer$'"], { encoding: 'utf8' });
+      : execFileSync('sh', ['-c', "ps -axo time=,rss=,comm= | grep -E 'mac-hook$|WindowServer$'"], { encoding: 'utf8' });
     for (const line of text.trim().split(/\r?\n/)) {
       const [time, kb, name] = line.trim().split(/\s+/), sum = /hook/.test(name) ? list.helpers : list.screen;
       sum[0] += time.split(':').reduce((s, v) => s * 60 + +v, 0);
@@ -153,7 +153,7 @@ module.exports = async ({ W, H, real, app, desk, mouse, wait, until, check, sett
   }
   const lieDown = "overlay.dock.residents.forEach((r) => r.mode === 'floor' && !r.asleep && r.mind.doing !== 'nap' && r.mind.begin(r.mind.nap(600), 'nap')); 0";
   await until(async () => (await page(lieDown), await pets()).every((p) => p.asleep), 40, 'everybody to fall asleep');
-  await wait(2);
+  await wait(16); // the Void Eater lies down and looks around for a while
   const asleep = await measure('the same five asleep');
   const film = real ? require('../hand').film() : desk(screens(true));
   await until(async () => !(await page('overlay.layers.some((l) => l.on)')), 20, 'them to hide');
@@ -166,6 +166,6 @@ module.exports = async ({ W, H, real, app, desk, mouse, wait, until, check, sett
   check(hidden.pictures < 6, `while they are hidden there are ${hidden.pictures.toFixed(0)}`);
   console.log('      ' + JSON.stringify(rows.map(({ title, cpu, memory, pictures }) => [title, +cpu.toFixed(1), Math.round(memory), Math.round(pictures)])));
 };
-module.exports.seconds = MINUTES ? MINUTES * 60 + 90 : 170;
+module.exports.seconds = MINUTES ? MINUTES * 60 + 90 : 200;
 module.exports.unwatched = true; // looking costs more than what is looked at
 module.exports.settings = { animalId: 'puwpet:orange', dock: { pets: [] } };

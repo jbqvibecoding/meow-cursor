@@ -18,6 +18,10 @@ module.exports = async ({ W, H, shot, wait, until, check, in: page }) => {
   const there = () => page('overlay.layers.some((l) => l.on)');
   const { stop } = film(), from = Date.now();
   if (await until(async () => !(await there()), 20, 'them to hide from a film that fills the screen')) check(true, `a film fills the screen: they have gone after ${((Date.now() - from) / 1000).toFixed(1)} s, its start included`);
+  else {
+    console.log('      ' + JSON.stringify(await page('({ screen: overlay.dock.screen, windows: overlay.dock.windows })')));
+    await shot('film');
+  }
   stop();
   if (await until(there, 10, 'them to come back after the film')) check(true, 'it is over: they are back');
   await wait(1);
