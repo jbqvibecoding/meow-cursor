@@ -120,8 +120,7 @@ function tellFull(overlay) {
 let arrow = null;
 function settleArrow(again) {
   const here = mouse.at && overlays.at(mouse.at);
-  const replaced =
-    mouse.helper.running && overlays.ready() && settings.enabled && !hidden && settings.pointerMode !== 'own' && !(settings.hideInFullscreen && here && here.full);
+  const replaced = mouse.helper.running && here && here.draws && settings.enabled && !hidden && settings.pointerMode !== 'own' && !(settings.hideInFullscreen && here.full);
   const say = replaced ? 'CURSOR_HIDE' : 'CURSOR_RESTORE';
   if (say !== arrow || again) mouse.helper.send(say);
   arrow = say;
@@ -417,6 +416,11 @@ ipcMain.on('window:close', () => {
 ipcMain.on('notice:open', () => shell.openPath(path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', '..'), 'NOTICE.txt')));
 ipcMain.on('app:quit', () => quitCleanly());
 ipcMain.on('cursor:restore', () => mouse.helper.send('CURSOR_FORCE_RESTORE'));
+ipcMain.on('overlay:drawn', (ev) => {
+  const overlay = overlays.of(ev.sender);
+  if (overlay) overlay.draws = true;
+  settleArrow(false);
+});
 ipcMain.on('dock:tell', (ev, what, more) => dockPets && dockPets.told(overlays.of(ev.sender), what, more));
 ipcMain.on('grip:felt', (_ev, felt) => grip.felt(felt));
 // A file for a pet goes where deleted files go: one can put it back from there.

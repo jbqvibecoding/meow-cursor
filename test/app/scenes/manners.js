@@ -8,7 +8,8 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings,
   desk(screens(W, H), []);
   await until(pet, 20, 'the pet');
   await mouse.go(W / 2 + 60, H / 2, 0.4);
-  check((await shows(500)) && last() === 'CURSOR_HIDE', "the system's arrow is hidden");
+  const replaced = () => until(() => last() === 'CURSOR_HIDE', 10, "the system's arrow to go");
+  check((await shows(500)) && (await replaced()), "the system's arrow is hidden");
 
   mouse.say('C ibeam');
   check(await gone(), 'over text nothing is in the way');
@@ -38,7 +39,7 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings,
   const said = fakes.mouse.sent.length;
   await crash();
   check(fakes.mouse.sent.slice(said).find((l) => l.startsWith('CURSOR')) === 'CURSOR_RESTORE', 'when the page that draws it dies, the arrow is back at once');
-  check((await shows(100)) && last() === 'CURSOR_HIDE', 'and then there is a new page');
+  check((await shows(100)) && (await replaced()), 'and then there is a new page');
 
   await settings({ pointerMode: 'own' });
   await until(() => last() === 'CURSOR_RESTORE', 5, "the system's arrow");

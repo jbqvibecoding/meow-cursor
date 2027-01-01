@@ -346,6 +346,8 @@
       }
       return e.loading;
     },
+    // Is one of them being loaded just now?
+    loading: () => Object.values(ENGINES).some((e) => e.loading && !e.ready && !e.failed),
     engineOf(spec) {
       return spec.engine || 'clay';
     },

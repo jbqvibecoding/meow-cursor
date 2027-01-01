@@ -67,6 +67,25 @@ test('without a clock it finds out by waiting for a picture now and then', async
   assert.deepEqual([fast.simple, fast.size], [false, 1]);
 });
 
+test('the first picture is drawn before anybody waits for it, and says nothing about the speed of the card', async (t) => {
+  await loadPets();
+  script('pets/puwpet-shader.js');
+  t.mock.method(performance, 'now', () => now);
+  for (const timed of [true, false]) {
+    const gl = card({ sample: 2e-5, timed }), drawn = [];
+    const p = new globalThis.PlushPainter(() => ({ width: 1, height: 1, getContext: () => gl, addEventListener() {} }));
+    p.check();
+    // It takes a second, and the card is done only after a while.
+    let left = 3;
+    const pause = async () => (left -= 1);
+    Object.assign(gl, { fenceSync: () => 'fence', getSyncParameter: () => (left ? 'UNSIGNALED' : 'SIGNALED'), drawArrays: () => (drawn.push(1), (now += 1000)) });
+    await p.warm(new Float32Array(166 * 4), pause);
+    assert.equal(drawn.length, 3, 'one pass for the simple picture, two for the fine one');
+    assert.equal(left, 0, 'it has waited until the card was done');
+    assert.deepEqual([p.pace, p.waiting.length, p.manner(213 * 202).simple], [0, 0, false]);
+  }
+});
+
 test('a picture that is much work for the graphics card comes less often', async () => {
   const Pets = await loadPets();
   const pet = { work: 20, paper: {}, age: 0, pictures: 0, due: () => pet.age * 60, repaint: () => (pet.pictures++, (pet.age = 0)) };

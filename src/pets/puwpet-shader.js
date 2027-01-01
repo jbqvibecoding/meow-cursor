@@ -762,6 +762,19 @@ void main() {
       return true;
     }
 
+    // The first picture takes some computers a second in which nothing else can be drawn. So it is drawn before anybody waits
+    // for it; this is done when the graphics card is.
+    async warm(numbers, pause) {
+      const gl = this.gl;
+      this.warming = true; // it says nothing about the speed of the card
+      for (const simple of [false, true]) this.draw(numbers, 32, 32, simple);
+      this.warming = false;
+      const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      for (let i = 0; i < 150 && gl.getSyncParameter(done, gl.SYNC_STATUS) !== gl.SIGNALED; i++) await pause();
+      gl.deleteSync(done);
+    }
+
     // How to draw a picture of so many pixels: simple = one sample each, size = drawn that much smaller, work = the
     // milliseconds it will take.
     manner(pixels) {
@@ -804,10 +817,10 @@ void main() {
       gl.bindTexture(gl.TEXTURE_2D, this.bones);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NUMBERS, 1, gl.RGBA, gl.FLOAT, numbers);
       gl.clearColor(0, 0, 0, 0);
-      const samples = w * h * (simple ? 1 : FINE), query = this.clock && this.waiting.length < 3 ? gl.createQuery() : null;
+      const samples = w * h * (simple ? 1 : FINE), query = this.clock && !this.warming && this.waiting.length < 3 ? gl.createQuery() : null;
       if (query) gl.beginQuery(this.clock.TIME_ELAPSED_EXT, query);
       // Without a clock we wait for one picture in 150, and look how long it takes.
-      const look = !this.clock && this.drawn++ % 150 === 2, done = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      const look = !this.clock && !this.warming && this.drawn++ % 150 === 2, done = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
       if (look) done();
       const begun = look && performance.now();
       if (simple) {

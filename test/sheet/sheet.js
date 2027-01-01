@@ -104,6 +104,7 @@ PlushPainter.easy = Infinity; // all of them at their best, however slow this co
   // The clay pets are pictures: they are there when nothing new has come for a moment.
   if (pets.some((s) => Pets.engineOf(s) === 'clay')) {
     let last = performance.now();
+    MeowRenderer.preloadAllSprites();
     MeowRenderer.onSpriteLoaded(() => { last = performance.now(); });
     while (performance.now() - last < 1200) await new Promise((r) => setTimeout(r, 100));
   }

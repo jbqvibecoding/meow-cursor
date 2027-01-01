@@ -4,6 +4,7 @@
   const { Pets } = globalScope;
   const UNIT = 0.72; // pixels for one unit of the skeleton at scale 1: Puwpet's own medium size
   const W = 148, H = 140; // its picture, in units
+  const pause = () => new Promise((r) => setTimeout(r, 30));
   let wasm = null, painter = null, feet = 32.05;
 
   const ACTS = [
@@ -145,8 +146,9 @@
       // The shader may take a moment the first time; it is kept by the browser afterwards.
       while (!painter.check()) {
         if (painter.failed) throw new Error(painter.why || 'no WebGL2');
-        await new Promise((r) => setTimeout(r, 30));
+        await pause();
       }
+      await painter.warm(new Float32Array(wasm.memory.buffer, wasm.pose_picture(0, 3, 2, -2.52, 32, 32, 0.22, 0), NUMBERS), pause);
     },
     make: (s, options) => new PlushPet(s, options),
     portrait(s, options) {

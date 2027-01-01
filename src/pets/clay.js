@@ -13,6 +13,8 @@
       super(spec, options);
       this.ownSounds = true;
       this.clock = 1e4; // its own milliseconds: they stand still while nobody steps it
+      const r = globalScope.MeowRenderer;
+      if (r) r.preloadPetSprites(spec.id, r.resolveVariantPresetId(spec, this.style));
       const m = new globalScope.PetStateMachine({
         clock: () => this.clock,
         initialX: this.ex,
@@ -100,11 +102,12 @@
       };
     }
     paint() {
-      if (!this.state) return null;
+      const r = globalScope.MeowRenderer;
+      if (!this.state || !r.hasPetSprites(this.spec.id, r.resolveVariantPresetId(this.spec, this.style))) return null; // soon
       const k = this.dpr, room = Math.ceil(ROOM * this.scale * RENDER + 40), w = Math.round(room * k), pen = this.sheet(w, w);
-      buffer = buffer || new globalScope.MeowRenderer.StickerBuffer(240);
+      buffer = buffer || new r.StickerBuffer(240);
       pen.setTransform(k, 0, 0, k, 0, 0);
-      globalScope.MeowRenderer.renderPetSticker(pen, room / 2, room / 2, this.spec, this.styleNow(), this.state, buffer);
+      r.renderPetSticker(pen, room / 2, room / 2, this.spec, this.styleNow(), this.state, buffer);
       pen.setTransform(1, 0, 0, 1, 0, 0);
       return { canvas: this.canvas, w, h: w, ox: w / 2, oy: w / 2 + this.foot() * k };
     }
@@ -125,11 +128,5 @@
     }
   }
 
-  Pets.add('clay', {
-    load() {
-      const r = globalScope.MeowRenderer;
-      if (r && r.preloadAllSprites) r.preloadAllSprites();
-    },
-    make: (spec, options) => new ClayPet(spec, options)
-  });
+  Pets.add('clay', { make: (spec, options) => new ClayPet(spec, options) });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -68,10 +68,6 @@
         this.style = style;
         if (this.pet) this.pet.free();
         this.pet = null;
-        if (!spec.engine && MeowRenderer.preloadPresetSprites) {
-          const look = MeowRenderer.resolveVariantPresetId(spec, style);
-          if (look) MeowRenderer.preloadPresetSprites(spec.id, look);
-        }
       }
       if (this.pet) {
         this.pet.setScale(s.scale || 1);
@@ -80,6 +76,7 @@
       const holder = spec.engine ? MeowPets.getPetById(spec.prop) : spec;
       this.theme = holder.pointerTheme || 'yarn';
       this.propOf = holder.id;
+      MeowRenderer.preloadPetSprites(holder.id, null, ['prop']);
       this.moved = true;
     }
 

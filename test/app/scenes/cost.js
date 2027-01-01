@@ -90,6 +90,7 @@ module.exports = async ({ W, H, real, app, desk, mouse, wait, until, check, sett
       await Pets.load(Pets.engineOf(spec));
       for (const dpr of [1, 2]) {
         const pet = Pets.make(spec, { x: 0, y: 0, scale: 1, dpr, style: {} }), times = [];
+        while (pet.repaint(), !pet.paper) await new Promise((r) => setTimeout(r, 50)); // its pictures may still be on their way
         for (let i = 0; i < 6; i++) {
           const t = performance.now();
           for (let n = 0; n < 4; n++) pet.step(0.016), pet.repaint();

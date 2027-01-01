@@ -3707,11 +3707,15 @@
     return out;
   }
 
-  function preloadPresetSprites(petId, presetId) {
-    if (!petId || !presetId || !BUILTIN_PRESET_VARIANTS.has(petId + '/' + presetId)) return;
-    for (let j = 0; j < VARIANT_MODES.length; j++) {
-      getClaySprite(petId, VARIANT_MODES[j], presetId);
-    }
+  // The pictures of one pet in one look (none given = the one it has by default), or only those asked for.
+  function preloadPetSprites(petId, presetId, modes) {
+    for (const mode of modes || (presetId ? VARIANT_MODES : SPRITE_MODES)) getClaySprite(petId, mode, presetId || null);
+  }
+
+  // Is there something to draw it with? (Where a picture cannot be loaded it is drawn by hand.)
+  function hasPetSprites(petId, presetId) {
+    const entry = getClaySprite(petId, 'idle', presetId || null);
+    return entry.loaded || entry.failed;
   }
 
   function preloadAllSprites() {
@@ -3720,9 +3724,7 @@
       const id = pets[i].id;
       if (!id) continue;
       // Preload default idle + 6 action poses + 8 running frames + prop.png
-      for (let j = 0; j < SPRITE_MODES.length; j++) {
-        getClaySprite(id, SPRITE_MODES[j], null);
-      }
+      preloadPetSprites(id);
     }
   }
 
@@ -5357,7 +5359,8 @@
     renderPropInteraction,
     setSpriteBaseUrl,
     preloadAllSprites,
-    preloadPresetSprites,
+    preloadPetSprites,
+    hasPetSprites,
     resolveVariantPresetId,
     onSpriteLoaded,
     colorLuminance,

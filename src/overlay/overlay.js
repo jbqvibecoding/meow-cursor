@@ -10,7 +10,6 @@
     isPrimary: params.get('primary') === '1'
   };
   const { Pets, PointerPet, DockWorld, Layer, MeowConfig, MeowRenderer, meowAPI } = window;
-  Pets.load('clay'); // its props are on every pointer
 
   const pointerPet = new PointerPet(display, display.isPrimary);
   const dock = new DockWorld(display, { tell: (what, more) => meowAPI && meowAPI.tellDock(what, more) });
@@ -62,6 +61,16 @@
     }
   }
 
+  // The system's arrow goes when there is something in its place that moves without a hitch. The first pictures can keep a
+  // computer busy for a second or more, and so can an engine that is being loaded.
+  const ENOUGH = 8; // pictures in a row
+  let smooth = 0;
+  function settle(seconds, now) {
+    const there = parts[1].layer.on && pointerPet.pet && pointerPet.pet.paper && (!Pets.loading() || now > 15000);
+    smooth = there && seconds < 0.3 ? smooth + 1 : 0;
+    if (smooth > ENOUGH && meowAPI) meowAPI.drawn();
+  }
+
   function live(now) {
     let dt = Math.min(0.5, Math.max(0.001, (now - last) / 1000));
     last = now;
@@ -96,6 +105,7 @@
         p.shown = 0;
       }
     }
+    if (smooth <= ENOUGH) settle(long, now);
     if (patience >= 0.05) timer = setTimeout(wake, patience * 1000 - 8);
     else wake();
   }

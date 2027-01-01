@@ -404,8 +404,8 @@
 
       card.addEventListener('click', () => {
         const first = (pet.presets || pet.colours || [])[0], defaultPresetId = (first && first.id) || null;
-        if (window.MeowRenderer && window.MeowRenderer.preloadPresetSprites && Array.isArray(pet.presets)) {
-          pet.presets.forEach((pr) => window.MeowRenderer.preloadPresetSprites(pet.id, pr.id));
+        if (Array.isArray(pet.presets)) {
+          pet.presets.forEach((pr) => window.MeowRenderer.preloadPetSprites(pet.id, pr.id));
         }
         patchSettings({
           animalId: pet.id,
@@ -445,7 +445,7 @@
       : `${petDisplayName(pet)} ${dict.coloursSuffix}`;
 
     // Preload all official 3D clay color variants for the active pet so switching is zero-latency!
-    if (isClay(pet)) presets.forEach((pr) => window.MeowRenderer.preloadPresetSprites(pet.id, pr.id));
+    if (isClay(pet)) presets.forEach((pr) => window.MeowRenderer.preloadPetSprites(pet.id, pr.id));
 
     const activeVariant = isClay(pet)
       ? window.MeowRenderer.resolveVariantPresetId(pet, settings)
@@ -466,7 +466,7 @@
       btn.appendChild(dot);
       btn.appendChild(lbl);
       btn.addEventListener('click', () => {
-        if (isClay(pet)) window.MeowRenderer.preloadPresetSprites(pet.id, p.id);
+        if (isClay(pet)) window.MeowRenderer.preloadPetSprites(pet.id, p.id);
         patchSettings({
           presetId: p.id,
           primaryColor: p.primary,

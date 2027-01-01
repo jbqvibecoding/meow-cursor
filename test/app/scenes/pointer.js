@@ -1,9 +1,13 @@
 // The pet that follows the mouse: one of each kind.
 const { near, screens, look } = require('../look');
 
-module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings, in: page }) => {
+module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings, fakes, in: page }) => {
   const { pet } = look(page);
   desk(screens(W, H), []);
+  // At first the system's arrow is there. It goes when there is something in its place.
+  await mouse.go(W / 2 - 220, H / 2);
+  const hidden = await until(() => fakes.mouse.sent.includes('CURSOR_HIDE'), 20, "the system's arrow to go");
+  if (hidden) console.log(`      the pet has taken the place of the arrow ${process.uptime().toFixed(1)} s after the app was started`);
   const box = { x: Math.round(W / 2 - 260), y: Math.round(H / 2 - 170), width: 520, height: 300 };
   for (const id of ['tabby', 'dotkin:void_eater', 'puwpet:corgi', 'schnauzer:schnauzer']) {
     await settings({ animalId: id, presetId: null });

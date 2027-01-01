@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('meowAPI', {
     ipcRenderer.on('hook:event', handler);
     return () => ipcRenderer.removeListener('hook:event', handler);
   },
+  // The pet on the pointer can be seen
+  drawn: () => ipcRenderer.send('overlay:drawn'),
   // What the pets on the Dock hear about the desktop, and what they have to say
   onDesk: (cb) => {
     const handler = (_event, payload) => cb(payload);

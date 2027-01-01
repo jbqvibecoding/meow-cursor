@@ -71,7 +71,7 @@ class Overlays {
     if (IS_LINUX) options.type = 'toolbar';
 
     const win = new BrowserWindow(options);
-    const overlay = { win, display, isPrimary, shown: false };
+    const overlay = { win, display, draws: false }; // draws: the pet on the pointer can be seen there
     win.setIgnoreMouseEvents(true, { forward: false });
     keepOnTop(win);
     onEveryDesktop(win);
@@ -85,7 +85,6 @@ class Overlays {
       if (IS_WIN) win.setBounds(display.bounds);
       win.showInactive();
       keepOnTop(win);
-      overlay.shown = true;
       this.onShown(overlay);
       if (!IS_WIN) return;
       win.setBounds(display.bounds);
@@ -114,12 +113,9 @@ class Overlays {
   alive() {
     return this.all.filter((o) => !o.win.isDestroyed());
   }
-  ready() {
-    return this.alive().some((o) => o.isPrimary && o.shown);
-  }
   // Which screen is this point on?
   at(p) {
-    return this.all.find(({ display: { bounds: b } }) => p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height);
+    return this.alive().find(({ display: { bounds: b } }) => p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height);
   }
   // The one this page is in.
   of(webContents) {
