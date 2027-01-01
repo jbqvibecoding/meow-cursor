@@ -46,9 +46,10 @@ module.exports = async ({ W, H, real, app, desk, mouse, wait, until, check, sett
     return row;
   };
   for (const w of BrowserWindow.getAllWindows()) if (w.webContents.getURL().includes('desktop.html')) w.destroy(); // not of the app
+  const overlay = () => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('overlay.html'));
   // ONLY=profile: in which functions of the overlay the time goes while five of them are on the Dock.
   async function profile(seconds) {
-    const { debugger: d } = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('overlay.html')).webContents;
+    const { debugger: d } = overlay().webContents;
     d.attach('1.3');
     await d.sendCommand('Profiler.enable');
     await d.sendCommand('Profiler.start');
@@ -141,12 +142,26 @@ module.exports = async ({ W, H, real, app, desk, mouse, wait, until, check, sett
     await closeSettings();
     await live(FIVE);
     const begin = await look(), total = (x) => PARTS.reduce((s, k) => s + x[k][1], 0);
+    // (performance.memory is rounded, and as old as twenty minutes: the debugger knows better.)
+    const { debugger: d } = overlay().webContents, mb = (n) => (n / 1048576).toFixed(1);
+    d.attach('1.3');
+    const scripts = async (clean) => {
+      if (clean) await d.sendCommand('HeapProfiler.collectGarbage');
+      const { usedSize, backingStorageSize } = await d.sendCommand('Runtime.getHeapUsage'), { nodes } = await d.sendCommand('Memory.getDOMCounters');
+      return { used: usedSize, text: `scripts ${mb(usedSize)} MB, their buffers ${mb(backingStorageSize || 0)} MB, ${nodes} nodes` };
+    };
+    const first = await scripts(true);
+    console.log(`      at first: ${total(begin).toFixed(0)} MB, ${first.text}, all of it in use`);
     for (let m = 1; m <= MINUTES; m++) {
       await wait(60);
       const now = await look();
-      console.log(`      after ${m} min: ${total(now).toFixed(0)} MB (${PARTS.map((k) => `${k} ${now[k][1].toFixed(0)}`).join(', ')}), ${await page('(performance.memory.usedJSHeapSize / 1048576).toFixed(1)')} MB of it scripts, ${(await pets()).length} pets, ${((now.drawn - begin.drawn) / m / 60).toFixed(0)} pictures/s`);
+      console.log(`      after ${m} min: ${total(now).toFixed(0)} MB (${PARTS.map((k) => `${k} ${now[k][1].toFixed(0)}`).join(', ')}), ${(await scripts()).text}, ${(await pets()).length} pets, ${((now.drawn - begin.drawn) / m / 60).toFixed(0)} pictures/s`);
     }
-    return check(total(await look()) < total(begin) * 1.25 + 30, 'the memory does not grow');
+    const end = await look(), last = await scripts(true);
+    console.log(`      in the end: ${last.text}, all of it in use`);
+    d.detach();
+    check(last.used < first.used * 1.3 + 2 * 1048576, 'the scripts do not hold on to more and more');
+    return check(total(end) < total(begin) * 1.25 + 30, 'the memory does not grow');
   }
 
   // ---- the pet on the pointer
@@ -168,7 +183,8 @@ module.exports = async ({ W, H, real, app, desk, mouse, wait, until, check, sett
     await live(FIVE.slice(0, many));
     await measure(`${many} on the ${process.platform === 'darwin' ? 'Dock' : 'taskbar'}`, wait, 7);
   }
-  const lieDown = "overlay.dock.residents.forEach((r) => r.mode === 'floor' && !r.asleep && r.mind.doing !== 'nap' && r.mind.begin(r.mind.nap(600), 'nap')); 0";
+  // (Who sleeps already does not go on for long enough.)
+  const lieDown = "overlay.dock.residents.forEach((r) => r.mode === 'floor' && !(r.long && r.mind.doing === 'nap') && ((r.long = true), r.mind.begin(r.mind.nap(600), 'nap'))); 0";
   await until(async () => (await page(lieDown), await pets()).every((p) => p.asleep), 40, 'everybody to fall asleep');
   await wait(16); // the Void Eater lies down and looks around for a while
   const asleep = await measure('the same five asleep');

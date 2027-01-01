@@ -561,6 +561,38 @@ test('catnip drives cats mad, and nobody else', async () => {
   w.free();
 });
 
+test('catnip is good for three: nobody goes away without a turn', async () => {
+  for (let seed = 1; seed < 9; seed++) {
+    const w = await world(['puwpet:orange', 'dotkin:miko', 'corgi', 'duck'], { dock: alone, seed }), toys = w.part('Toys');
+    w.run(4);
+    w.hear({ kind: 'play', what: 'herb', index: 0 });
+    const [t] = toys.treats, order = [], { add } = t.known;
+    t.known.add = function (mind) {
+      order.push(mind.body.index);
+      return add.call(this, mind);
+    };
+    for (const r of w.residents.slice(1)) r.mind.begin(toys.snack(r.mind, t), 'snack'); // all of them at once
+    w.until(() => order.length === 4, 40, 'everybody has been at it');
+    w.until(() => t.left < 0.5, 20, 'both cats have rolled in it');
+    w.free();
+  }
+});
+
+test('a treat is nearly always eaten by the one it is for', async () => {
+  let own = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const w = await world(['puwpet:orange', 'dotkin:fox', 'corgi', 'schnauzer:schnauzer', 'duck'], { dock: alone, seed: seed * 7919 }), index = seed % 5, me = w.residents[index];
+    w.run(6);
+    if (seed % 6 === 0) me.leap(me.x, w.floors[0].y, 40); // it may be in the air just then
+    w.hear({ kind: 'play', what: 'treat', index });
+    const [t] = w.part('Toys').treats;
+    w.until(() => t.eater, 20, 'somebody eats it');
+    if (t.eater === me) own++;
+    w.free();
+  }
+  assert.ok(own >= 48, `${own} of 60`);
+});
+
 test('a butterfly looks around, sits down on a head and flies on', async () => {
   let sat = 0, caught = 0;
   for (let seed = 1; seed < 7; seed++) {

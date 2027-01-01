@@ -508,14 +508,15 @@
 
     // Something good falls from above, near the one it is meant for.
     treat(index, herb = false) {
-      const w = this.world, list = w.residents.filter((r) => r.pet && r.mode === 'floor' && !r.covered);
+      const w = this.world, list = w.residents.filter((r) => r.pet && r.mode !== 'hand' && !r.covered);
       const r = list.find((o) => o.index === index) || list[Math.floor(w.dice() * list.length)];
       if (!r || this.treats.length > 11) return;
-      const f = r.floor, side = r.x - f.x0 > f.x1 - r.x ? -1 : 1, far = (70 + 90 * w.dice()) * w.scale;
+      const f = r.floor || DeskModel.floorBelow(w.floors, r.x, r.y - 1, w.bottom) || w.floors[0], side = r.x - f.x0 > f.x1 - r.x ? -1 : 1, far = (70 + 90 * w.dice()) * w.scale;
       const x = clamp(r.x + side * far, f.x0 + 14, f.x1 - 14), y = f.y - 190 * w.scale, t = herb ? new Herb(w, x, y) : new Treat(w, x, y, foodOf(r.spec));
       this.treats.push(t);
       r.mind.begin(this.snack(r.mind, t), 'snack');
-      const rival = w.residents.find((o) => o !== r && o.floor === f && o.mind.free && Math.abs(o.x - t.x) < 320 * w.scale);
+      // Somebody who has a longer way may notice it too. (For catnip the others come by themselves.)
+      const way = (o) => Math.abs(o.x - t.x), rival = !herb && w.residents.find((o) => o !== r && o.floor === f && o.mind.free && way(o) > way(r) && way(o) < 320 * w.scale);
       if (rival && w.dice() < 0.7) rival.mind.begin(this.snack(rival.mind, t), 'snack');
     }
     // Nobody has to be asked twice. Who plays with the ball leaves it, and the one whose menu the wand is out of wakes up for it.
@@ -634,25 +635,32 @@
     }
     *snack(mind, t) {
       const b = mind.body, w = this.world, s = w.scale;
+      yield* mind.until(() => b.mode === 'floor', 3); // it may be in the middle of a leap
       if (b.asleep) yield* mind.wakeUp();
       mind.sign('bang');
       yield* mind.face(Math.sign(t.x - b.x));
       yield* mind.until(() => t.gone || t.floor || b.floor.y - t.y < 30 * s, 4);
       if (t.gone || b.mode !== 'floor' || t.y > b.floor.y + 2) return;
-      yield* mind.go(t.x - (Math.sign(t.x - b.x) || 1) * b.reach * 0.9, true);
-      yield* mind.face(Math.sign(t.x - b.x));
-      if (t.gone || t.eater || Math.abs(t.x - b.x) > b.reach * 2.2) {
-        // Somebody else was faster.
-        mind.sign('ask');
-        return yield* mind.wait(1.6);
-      }
-      t.eater = b;
-      if (t.herb) return yield* this.revel(mind, t);
+      const side = Math.sign(t.x - b.x) || 1, near = t.x - side * b.reach * 0.9, take = () => !t.gone && !t.eater && !!(t.eater = b);
+      let mine = false;
       try {
+        if (t.herb) {
+          // That is good for three: a step before it one stops, and waits for one's turn.
+          if ((near - b.x) * side > 42 * s) yield* mind.go(near - side * 42 * s, true);
+          mine = yield* mind.until(take, 20);
+        }
+        yield* mind.go(near, true);
+        yield* mind.face(Math.sign(t.x - b.x));
+        if (!(mine || take()) || Math.abs(t.x - b.x) > b.reach * 2.2) {
+          // Somebody else was faster.
+          mind.sign('ask');
+          return yield* mind.wait(1.6);
+        }
+        if (t.herb) return yield* this.revel(mind, t);
         yield* this.eat(mind, 2.2, (k) => (t.left = Math.max(0.01, 1 - k)), t);
         t.left = 0;
       } finally {
-        t.eater = null;
+        if (t.eater === b) t.eater = null;
       }
       mind.energy = Math.min(1, mind.energy + 0.12);
       mind.hunger = Math.max(0, mind.hunger - 0.25);

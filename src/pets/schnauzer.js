@@ -22,12 +22,8 @@
       wasm.arrive(this.me, this.ex, this.ey, UNIT * this.scale);
       this.maxRate = 40; // its picture is the most work of all
       this.told = new Float32Array(24);
-      this.area(-1e5, -1e5, 2e5, 2e5);
+      wasm.area(this.me, -1e5, -1e5, 2e5, 2e5); // it may go anywhere
       this.step(0.016);
-    }
-    // Where it may go and where its ball bounces off, in page pixels.
-    area(x, y, w, h) {
-      wasm.area(this.me, x - this.offX, y - this.offY, w, h);
     }
     onPointer(x, y) {
       this.seen = [x, y];
@@ -49,20 +45,6 @@
       super.setScale(scale);
       wasm.resize(this.me, UNIT * scale);
     }
-    // 0 no ball, 1 it lies around, 2 every press throws it
-    ball(mode) {
-      wasm.ball(this.me, mode);
-      this.hasBall = mode > 0;
-    }
-    throwBall(x, y, vx, vy, up) {
-      wasm.throw_ball(this.me, x - this.offX, y - this.offY, vx, vy, up);
-      this.hasBall = true;
-    }
-    icons(list) {
-      const a = new Float32Array(wasm.memory.buffer, wasm.icon_list(), 256), n = Math.min(64, list.length);
-      list.slice(0, n).forEach((r, i) => a.set([r.x - this.offX, r.y - this.offY, r.x + r.w - this.offX, r.y + r.h - this.offY], i * 4));
-      wasm.icons(this.me, n);
-    }
     onStep(dt) {
       const at = wasm.step(this.me, dt, this.isBusy ? 1 : 0);
       this.told.set(new Float32Array(wasm.memory.buffer, at, 24));
@@ -80,22 +62,6 @@
       const u = UNIT * this.scale * this.dpr, w = Math.ceil(W * u), h = Math.ceil(H * u), ox = OX * u, oy = OY * u;
       const at = wasm.picture(this.me, w, h, ox, oy, u, this.style.presetId === 'line' ? 1 : 0, this.shadow ? 1 : 0);
       return { canvas: Pets.putPixels(this, wasm.memory, at, w, h), w, h, ox, oy: oy + LOW * u };
-    }
-    // The ball beside it: { x, y, front } with its own little picture, or null.
-    drawBall(ctx) {
-      const t = this.told;
-      if (!this.hasBall || !t[18]) return null;
-      const r = t[17], side = Math.ceil(r * 7 * this.dpr), k = this.dpr;
-      if (!this.ballCanvas || this.ballCanvas.width !== side) this.ballCanvas = Pets.makeCanvas(side, side);
-      // The ball is drawn at the size it has in CSS pixels; on fine screens that is enlarged, which a fluffy ball can take.
-      const small = Math.ceil(r * 7), at = wasm.ball_picture(this.me, small, small, small / 2, small * 0.6);
-      const pen = this.ballCanvas.getContext('2d');
-      this.ballCanvas.width = small;
-      this.ballCanvas.height = small;
-      pen.putImageData(new ImageData(new Uint8ClampedArray(wasm.memory.buffer, at, small * small * 4), small, small), 0, 0);
-      const x = t[15] + this.offX, y = t[16] + this.offY;
-      ctx.drawImage(this.ballCanvas, Math.round((x - small / 2) * k) / k, Math.round((y - small * 0.6) * k) / k);
-      return { x, y, r };
     }
     tall() {
       return 68 * UNIT * this.scale;

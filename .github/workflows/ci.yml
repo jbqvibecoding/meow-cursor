@@ -123,6 +123,30 @@ jobs:
         uses: actions/upload-artifact@v7
         with: { path: dist/*.AppImage, archive: false, retention-days: 90 }
 
+  # "[long]" in the commit message: five pets live on for half an hour. Does the app take more and more memory?
+  long:
+    name: Half an hour on ${{ matrix.name }}
+    if: contains(github.event.head_commit.message, '[long]')
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest }
+          - { name: macOS, os: macos-latest }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:hook
+      - env:
+          MINUTES: 30
+        run: npx electron test/app/run.js real-cost shots
+
   engines:
     name: Engines
     runs-on: ubuntu-latest
