@@ -95,21 +95,26 @@
     stroke(much /* , lean, x, y */) {
       this.stroked = much;
     }
-    // It eats. much = 0..1, low = how far down the food is: 1 on the floor, below 0 held up to it
+    // It eats. much = 0..1, low = how far down the food is: 1 on the floor, below 0 held up to it. Only some can bow their
+    // head (`bows`); the others are leaned forward as a whole by whoever draws them.
     eat(much /* , low */) {
       this.eats = much;
     }
-    // Somebody lifts it by the scruff, or puts it down again. hang() says how it is turned meanwhile.
+    // Somebody lifts it by the scruff, or puts it down again. hang() says how it is turned meanwhile when it looks to that
+    // side, and where the hand has it, from its feet.
     hold(on) {
       this.held = !!on;
     }
-    hang() {
+    hang(side = this.facing) {
       const h = this.head();
-      return { tilt: -0.7 * this.facing, tiltX: h.x * 0.7, tiltY: h.y * 0.9 };
+      return { tilt: -0.7 * side, tiltX: h.x * 0.7, tiltY: h.y * 0.9 };
     }
     // Lies down to sleep now, not only when nothing has happened for a while: that while goes by in no time.
     nap() {
-      for (let t = 0; t < 130 && !this.lying(); t += 0.05) this.step(0.05);
+      for (let t = 0; t < 130 && !this.dozing(); t += 0.05) this.step(0.05);
+    }
+    dozing() {
+      return this.lying();
     }
     setScale(scale) {
       this.scale = scale;

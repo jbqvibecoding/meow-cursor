@@ -112,11 +112,11 @@
     }
     // Somebody has clicked on it.
     poked() {
-      const b = this.body, h = b.headAt();
+      const b = this.body;
       b.touched();
       b.squashV += 7;
       if (b.asleep) {
-        this.world.effects.add('bang', h.x, h.y - h.r * 1.7, { size: this.world.scale });
+        this.sign('bang');
         b.says('click');
         return this.begin(this.wakeUp(), 'wake');
       }
@@ -198,6 +198,11 @@
       p.press(button);
       yield* this.wait(0.08);
       p.release(button);
+    }
+    // A sign over its head that goes where it goes: 'bang' or 'ask'.
+    sign(kind) {
+      const b = this.body, h = b.headAt();
+      this.world.effects.add(kind, h.r * 0.2 * b.facing, -h.r * 1.9, { size: this.world.scale, on: b });
     }
     heart() {
       const b = this.body, h = b.headAt(), s = this.world.scale;
@@ -310,7 +315,7 @@
         for (let t = 0; t < long; t += this.dt) {
           const k = Math.min(1, t / 0.35, (long - t) / 0.3);
           p.eat(Math.max(0, 0.5 * k + 0.07 * Math.sin(t * 19)), 1);
-          b.nod = p.bows === false ? 0.1 * k + 0.015 * Math.sin(t * 19) : 0;
+          b.nod = p.bows ? 0 : 0.2 * k + 0.03 * Math.sin(t * 19);
           yield;
         }
       } finally {
@@ -318,8 +323,7 @@
         b.nod = 0;
       }
       if (this.dice() < 0.4) {
-        const h = b.headAt();
-        w.effects.add('ask', h.x + b.facing * h.r, h.y - h.r * 1.6, { side: b.facing, size: w.scale });
+        this.sign('ask');
         yield* this.wait(0.8);
       }
     }
@@ -399,8 +403,8 @@
       yield* this.wait(0.3);
     }
     *startle(side) {
-      const b = this.body, w = this.world, h = b.headAt();
-      w.effects.add('bang', h.x, h.y - h.r * 1.8, { size: w.scale });
+      const b = this.body, w = this.world;
+      this.sign('bang');
       b.jump(-side * 60, -430 * Math.sqrt(w.scale));
       yield* this.until(() => b.mode === 'floor', 2);
       yield* this.go(b.x - side * this.between(90, 210) * w.scale, true);
@@ -411,6 +415,7 @@
     *attend() {
       const b = this.body, w = this.world, p = w.pointer, slept = b.asleep;
       if (!slept) b.halt();
+      b.still = true;
       let asleep = slept;
       this.nextHeart = 0.5;
       try {
@@ -434,6 +439,7 @@
         }
       } finally {
         b.pet.stroke(0);
+        b.still = false;
         b.swayTo = 0;
         this.loved = 0;
       }

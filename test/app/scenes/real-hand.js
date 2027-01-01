@@ -11,7 +11,7 @@ module.exports = async ({ W, H, shot, wait, until, check, in: page }) => {
   const clicks = () => below.webContents.executeJavaScript('n');
 
   await until(async () => ((await cat()) || {}).mode === 'floor', 30, 'the pet to land');
-  await page("overlay.dock.residents[0].mind.choose = () => ['rest', overlay.dock.residents[0].mind.rest(60)]"); // it stays where it is
+  await page("overlay.dock.residents[0].mind.choose = () => ['rest', overlay.dock.residents[0].mind.rest(60)]; 0"); // it stays where it is
   await wait(6);
   const p = await cat(), px = (x, y) => (process.platform === 'win32' ? screen.dipToScreenPoint({ x: Math.round(x), y: Math.round(y) }) : { x, y }), on = px(p.x, p.y - p.tall * 0.5), up = px(p.x - 160, p.y - 260), to = px(p.x + 60, p.y - 300);
   const seen = new Set();

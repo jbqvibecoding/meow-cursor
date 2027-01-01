@@ -64,7 +64,7 @@
       m.lastMoveMs = this.clock;
     }
     hang() {
-      return { tilt: 0, tiltX: 0, tiltY: -0.92 * this.tall() };
+      return { tilt: 0, tiltX: -0.18 * this.facing * this.tall(), tiltY: -0.42 * this.tall() };
     }
     setScale(scale) {
       super.setScale(scale);

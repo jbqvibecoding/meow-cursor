@@ -61,6 +61,7 @@
     while (dt > 0) {
       const d = Math.min(dt, 1 / 30);
       dock.step(d);
+      pointerPet.aside = dock.handling;
       pointerPet.step(d);
       dt -= d;
     }

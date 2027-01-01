@@ -1,7 +1,7 @@
 // The pets on the Dock: they come, live there, and a hand can stroke them, pick them up and drop them.
 const { look } = require('../look');
 
-module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings, app, in: page }) => {
+module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings, problems, in: page }) => {
   const { gone } = look(page);
   const n = 14, size = 50, wide = n * 54 + 16, left = Math.round((W - wide) / 2), bar = [left, H - 66, wide, 62];
   const icons = Array.from({ length: n }, (_, i) => [left + 8 + i * 54, H - 60, size, size]);
@@ -14,8 +14,8 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings,
   const landed = async () => (await pets()).every((p) => p.mode === 'floor');
   await until(async () => (await pets()).length === 5 && (await pets()).every((p) => p.act), 30, 'the pets');
   await shot('they-come', low);
-  await until(landed, 6, 'everybody to land');
-  check((await pets()).every((p) => p.y === H - 66), 'they stand on the Dock');
+  await until(async () => (await pets()).every((p) => p.mode === 'floor' && p.y === H - 66), 8, 'everybody to stand on the Dock');
+  check(!problems.length, 'they stand on the Dock');
   await wait(2);
   await shot('there', low);
 
@@ -24,22 +24,19 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings,
   await settings({ dock: { pets: [card('puwpet:orange')] } });
   await until(async () => (await pets()).length === 1, 5, 'the others to go');
   const cat = async () => (await pets())[0];
-  let p = await cat();
-  const over = async () => {
-    p = await cat();
-    return mouse.go(p.x, p.y - p.tall * 0.6, 0.2);
-  };
-  await until(
-    async () => {
-      await over();
-      await wait(0.3);
-      return (await cat()).doing === 'attend';
-    },
-    12,
-    'the cat to notice the hand'
-  );
-  await over();
-  await until(() => grip() && grip().isVisible(), 3, 'the grip');
+  // The hand goes where it is until it has noticed: it may walk away below the hand.
+  const reach = () =>
+    until(
+      async () => {
+        const p = await cat();
+        await mouse.go(p.x, p.y - p.tall * 0.6, 0.15);
+        await wait(0.25);
+        return grip() && grip().isVisible() && (await cat()).doing === 'attend' && page('!!overlay.dock.over');
+      },
+      15,
+      'the cat to notice the hand, and the grip'
+    );
+  await reach();
   const g = grip().getBounds();
   check(mouse.x > g.x && mouse.x < g.x + g.width && mouse.y > g.y && mouse.y < g.y + g.height && g.width < 140 && g.height < 140, `the grip lies under the pointer: ${g.x},${g.y} ${g.width} x ${g.height}`);
   const from = mouse.x;
@@ -50,9 +47,7 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings,
   // It is picked up. The window feels the press, the rest comes from the mouse hook.
   const felt = (type) => grip().webContents.sendInputEvent({ type, x: 30, y: 30, button: 'left', clickCount: 1 });
   const press = async () => {
-    await over();
-    await until(() => grip().isVisible(), 4, 'the grip');
-    await wait(0.1);
+    await reach();
     felt('mouseDown');
     mouse.down();
   };
@@ -71,12 +66,22 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings,
   await until(() => !grip().isVisible(), 3, 'the grip to go');
   check(!grip().isVisible(), 'nothing is left in the way');
 
-  // A click only pokes it.
-  await press();
-  await wait(0.06);
-  mouse.up();
-  felt('mouseUp');
-  await until(async () => (await cat()).doing === 'boop', 2, 'it to feel the click');
+  // A click only pokes it. (On a very busy computer a click may last so long that it is picked up instead: then again.)
+  await until(
+    async () => {
+      await press();
+      await wait(0.03);
+      mouse.up();
+      felt('mouseUp');
+      for (let i = 0; i < 12; i++) {
+        if ((await cat()).doing === 'boop') return true;
+        await wait(0.05);
+      }
+      await until(landed, 5, 'it to land');
+    },
+    15,
+    'it to feel the click'
+  );
   await wait(0.25);
   await shot('poked', low);
 

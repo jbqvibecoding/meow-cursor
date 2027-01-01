@@ -39,6 +39,8 @@
       this.moved = true; // since the last picture
       this.typedFor = Infinity; // seconds since a key was last pressed, until the mouse moves again
       this.faded = 0;
+      this.aside = false; // the hand is busy with another pet
+      this.gone = 0;
       this.fullscreen = false;
     }
 
@@ -162,12 +164,15 @@
       const speed = Math.hypot(pet.x - was.x, pet.y - was.y) / dt;
       if (speed > 2) this.moved = true;
       this.prop.step(dt, speed);
-      // While you type it makes way, except for those that type along.
+      // While you type it makes way, except for those that type along; and while you hold or stroke a pet of the Dock.
       this.typedFor += dt;
-      const away = this.settings.yieldWhenTyping && this.typedFor < 1.6 && pet.act !== 'type' ? 1 : 0;
-      const faded = this.faded + (away - this.faded) * (1 - Math.exp(-dt / 0.12));
-      if (Math.abs(faded - this.faded) > 0.002) this.moved = true;
-      this.faded = faded;
+      const towards = (now, on) => {
+        const next = now + ((on ? 1 : 0) - now) * (1 - Math.exp(-dt / 0.12));
+        if (Math.abs(next - now) > 0.002) this.moved = true;
+        return next;
+      };
+      this.faded = towards(this.faded, this.settings.yieldWhenTyping && this.typedFor < 1.6 && pet.act !== 'type');
+      this.gone = towards(this.gone, this.aside);
     }
 
     near() {
@@ -224,7 +229,7 @@
         ctx.restore();
       };
       const between = () => {
-        if (!clay || overText || special || this.faded > 0.3 || (s.pointerMode !== 'themed' && !clay.specialActive)) return;
+        if (!clay || overText || special || this.faded > 0.3 || this.gone > 0.3 || (s.pointerMode !== 'themed' && !clay.specialActive)) return;
         MeowRenderer.renderPropInteraction(ctx, clay.petX - d.x, clay.petY - d.y, x, y, {
           pointerMode: s.pointerMode,
           pointerTheme: this.theme,
@@ -244,8 +249,8 @@
       };
       const body = () => {
         if (!pet) return;
-        const aside = overText ? -pet.facing * 14 : 0;
-        pet.draw(ctx, pet.x - d.x + aside, pet.y - d.y, this.faded > 0.01 ? { alpha: 1 - 0.82 * this.faded } : undefined);
+        const aside = overText ? -pet.facing * 14 : 0, alpha = (1 - 0.82 * this.faded) * (1 - 0.94 * this.gone);
+        pet.draw(ctx, pet.x - d.x + aside, pet.y - d.y, alpha < 0.99 ? { alpha } : undefined);
       };
       const order = s.alwaysInFront ? [body, between, marker] : [marker, between, body];
       for (const draw of order) draw();

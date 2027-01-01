@@ -41,4 +41,4 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings,
   await settings({ enabled: false });
   check(await gone(), 'switched off means gone');
 };
-module.exports.settings = { animalId: 'dotkin:fox' };
+module.exports.settings = { animalId: 'dotkin:fox', dock: { enabled: false } };

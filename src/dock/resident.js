@@ -22,9 +22,11 @@
       this.pace = 0;
       this.dip = 0; // how far below its usual height the pointer is led
       this.squash = this.squashV = 0;
+      this.side = 1; // where it looks while it is in the air
       this.nod = 0; // leans forward, towards what is in front of its feet
       this.slide = this.rise = 0; // it is drawn so far from x, y: what would be a jump becomes a quick movement
       this.speed = 0;
+      this.still = false; // it does not leave this place, whatever its legs do
       this.tilt = 0; // how it is turned, around pivot (from its feet)
       this.pivot = { x: 0, y: 0 };
       this.flight = null;
@@ -125,6 +127,7 @@
 
     // ---- leaving the floor
     loose() {
+      this.side = this.facing;
       this.x += this.slide;
       this.y += this.rise;
       this.slide = this.rise = 0;
@@ -176,13 +179,13 @@
       this.mode = 'hand';
       this.lift = 0;
       this.from = { x: this.x, y: this.y };
-      this.swing = 0;
-      this.swingV = 0;
+      this.swing = this.swingV = 0;
       this.pet.hold(true);
+      this.hung = this.pet.hang();
+      this.turning = this.heldFor = 0;
       this.hand = { x: hand.x, y: hand.y, vx: 0, vy: 0, ax: 0 };
       this.mind.grabbed();
     }
-    // hand = where the pointer is now
     carry(dt) {
       const p = this.pet, h = this.hand, at = this.world.pointer, soft = 1 - Math.exp(-dt / 0.045);
       const vx = (at.x - h.x) / dt, vy = (at.y - h.y) / dt, was = h.vx;
@@ -191,22 +194,38 @@
       h.ax += ((h.vx - was) / dt - h.ax) * soft;
       h.x = at.x;
       h.y = at.y;
-      const hang = p.hang(), long = Math.max(26, this.tall * 0.8);
-      this.swingV += ((-1500 / long) * Math.sin(this.swing) - 2.6 * this.swingV + (h.ax / long) * 0.85) * dt;
-      this.swingV = clamp(this.swingV, -14, 14);
-      this.swing = clamp(this.swing + this.swingV * dt, -1.25, 1.25);
+      const long = Math.max(26, this.tall * 0.8);
+      this.swingV += ((-1900 / long) * Math.sin(this.swing) - 3.4 * this.swingV + (clamp(h.ax, -5000, 5000) / long) * 0.5) * dt;
+      this.swing += this.swingV * dt;
+      if (Math.abs(this.swing) > 0.85) {
+        this.swing = Math.sign(this.swing) * 0.85;
+        this.swingV *= -0.2;
+      }
+      // It looks where it is carried to.
+      this.turning = h.vx * this.side < -240 ? this.turning + dt : 0;
+      if (this.turning > 0.1) this.side = -this.side;
+      const g = this.hung, now = p.hang(this.side), ease = 1 - Math.exp(-dt / 0.07);
+      for (const k of ['tilt', 'tiltX', 'tiltY']) g[k] += (now[k] - g[k]) * ease;
       this.lift = Math.min(1, this.lift + dt / 0.14);
       const k = this.lift * this.lift * (3 - 2 * this.lift);
-      this.x = this.from.x + (at.x - hang.tiltX - this.from.x) * k;
-      this.y = this.from.y + (at.y - hang.tiltY - this.from.y) * k;
       if (this.lift < 1) {
         // the floor is still near: it follows the hand from there
         this.from.x += h.vx * dt;
         this.from.y += h.vy * dt;
       }
-      this.tilt = hang.tilt * k + this.swing;
-      this.pivot = { x: hang.tiltX, y: hang.tiltY };
-      p.lead(this.x + p.facing * p.reach());
+      this.x = this.from.x + (at.x - g.tiltX - this.from.x) * k;
+      this.y = this.from.y + (at.y - g.tiltY - this.from.y) * k;
+      this.tilt = clamp(g.tilt * k + this.swing, -1.25, 1.25);
+      this.pivot = { x: g.tiltX, y: g.tiltY };
+      // At first its legs still kick, as if it could run away.
+      this.heldFor += dt;
+      this.hover(dt, this.side * p.reach() * (this.heldFor < 0.8 ? 3 : 1));
+    }
+    // Time passes for the engine, which sees its pointer so far beside it, while the pet itself moves through the air.
+    hover(dt, ahead) {
+      const p = this.pet;
+      p.place(this.x, this.y);
+      p.lead(this.x + ahead);
       p.step(dt);
       p.place(this.x, this.y);
     }
@@ -260,8 +279,9 @@
       this.led = Math.abs(d) <= s ? this.to : this.led + Math.sign(d) * s;
       p.lead(this.led, this.dip);
       p.step(dt);
-      const room = Math.min(this.half, (f.x1 - f.x0) / 2), x = clamp(p.x, f.x0 + room, f.x1 - room);
-      // At the end of the floor the pointer comes back to it, or it would walk on the spot for ever.
+      const room = Math.min(this.half, (f.x1 - f.x0) / 2), most = this.still ? Math.abs(this.speed) * Math.exp(-dt / 0.05) * dt : Infinity;
+      const x = clamp(clamp(p.x, this.x - most, this.x + most), f.x0 + room, f.x1 - room);
+      // Where it cannot go on, the pointer comes back to it, or it would walk on the spot for ever.
       this.led += x - p.x;
       this.to += x - p.x;
       this.speed = (x - this.x) / dt;
@@ -295,10 +315,9 @@
         this.tilt = Math.abs(this.tilt) > 3 ? 0 : this.tilt + (lean - this.tilt) * (1 - Math.exp(-dt / 0.06));
       }
       // Its legs run on in the air when it leaps somewhere.
-      const ahead = Math.abs(this.vx) > 60 && !this.flight ? Math.sign(this.vx) * p.reach() * 3 : p.facing * p.reach();
-      p.lead(this.x + ahead);
-      p.step(dt);
-      p.place(this.x, this.y);
+      const leaps = Math.abs(this.vx) > 60 && !this.flight;
+      if (leaps) this.side = Math.sign(this.vx);
+      this.hover(dt, this.side * p.reach() * (leaps ? 3 : 1));
       if (this.vy <= 0) return;
       const f = DeskModel.floorBelow(w.floorsFor(this), this.x, y0, this.y);
       if (f) this.land(f);

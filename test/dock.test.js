@@ -92,6 +92,33 @@ test('whatever a hand does to them, they come down on a floor', async () => {
   w.free();
 });
 
+test('a stroked pet stays below the hand and likes it, and in the end it falls asleep', async () => {
+  for (const id of IDS) {
+    for (let seed = 1; seed <= 6; seed++) {
+      const w = await world([id], { seed }), r = w.residents[0], at = { x: 700, y: 300 };
+      const to = (x, y, seconds) => {
+        const from = { ...at }, n = Math.round(seconds * 60);
+        for (let i = 1; i <= n; i++) {
+          Object.assign(at, { x: from.x + ((x - from.x) * i) / n, y: from.y + ((y - from.y) * i) / n });
+          w.event({ type: 'move', ...at });
+          w.run(1 / 60);
+        }
+      };
+      w.run(4 + seed);
+      for (let i = 0; i < 20 && r.mind.doing !== 'attend'; i++) {
+        to(r.x, r.y - r.tall * 0.6, 0.15);
+        w.run(0.25);
+      }
+      assert.equal(r.mind.doing, 'attend', `${id}: it notices the hand`);
+      w.run(0.2);
+      const x = r.x, from = at.x;
+      for (let i = 0; i < 80; i++) to(from + (i % 2 ? -13 : 13), at.y, 0.1);
+      assert.ok(Math.abs(r.x - x) < 3, `${id}: it slips away by ${Math.round(r.x - x)}`);
+      assert.ok(r.mind.loved > 5 && r.asleep, `${id}: ${r.mind.loved} s, ${r.pet.act}`);
+    }
+  }
+});
+
 test('a hand is felt in whatever order the mouse and the grip tell of it', async () => {
   const w = await world(['puwpet:orange']), [cat] = w.residents, at = () => ({ x: cat.x, y: cat.y - cat.tall / 2 });
   w.run(4);

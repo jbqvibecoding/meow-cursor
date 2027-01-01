@@ -161,12 +161,13 @@
     constructor() {
       this.all = [];
     }
-    // how: size, side (-1 to the left, 1 to the right), vx, vy, colour, life
+    // how: size, side (-1 to the left, 1 to the right), vx, vy, colour, life; on = a pet: then x, y are from its head and it
+    // goes where the head goes
     add(kind, x, y, how = {}) {
       const k = KINDS[kind], side = how.side || (Math.random() < 0.5 ? -1 : 1);
       this.all.push({
         kind, x, y,
-        x0: x,
+        on: how.on || null,
         size: how.size || 1,
         vx: how.vx != null ? how.vx : k.vx * side,
         vy: how.vy != null ? how.vy : k.vy,
@@ -193,14 +194,20 @@
       }
       this.all = this.all.filter((p) => p.age < p.life);
     }
+    // Where one is now.
+    placeOf(p) {
+      if (!p.on || !p.on.pet) return p;
+      const h = p.on.headAt();
+      return { x: h.x + p.x, y: h.y + p.y };
+    }
     get busy() {
       return this.all.length > 0;
     }
     draw(ctx) {
       for (const p of this.all) {
-        const t = p.age / p.life, grown = Math.min(1, p.age / 0.16);
+        const t = p.age / p.life, grown = Math.min(1, p.age / 0.16), at = this.placeOf(p);
         ctx.save();
-        ctx.translate(p.x + p.sway * Math.sin(p.age * 3 + p.seed * 6), p.y);
+        ctx.translate(at.x + p.sway * Math.sin(p.age * 3 + p.seed * 6), at.y);
         ctx.globalAlpha *= Math.min(1, (1 - t) * 3.2);
         const s = p.size * (p.kind === 'z' ? 0.6 + 0.55 * t : p.kind === 'puff' || p.kind === 'star' || p.kind === 'pop' ? 1 : 0.5 + 0.5 * ease(grown));
         ctx.scale(s, s);
@@ -214,11 +221,11 @@
       if (!this.all.length) return null;
       const b = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
       for (const p of this.all) {
-        const r = 22 * p.size + p.sway;
-        b.left = Math.min(b.left, p.x - r);
-        b.right = Math.max(b.right, p.x + r);
-        b.top = Math.min(b.top, p.y - r);
-        b.bottom = Math.max(b.bottom, p.y + r);
+        const r = 22 * p.size + p.sway, at = this.placeOf(p);
+        b.left = Math.min(b.left, at.x - r);
+        b.right = Math.max(b.right, at.x + r);
+        b.top = Math.min(b.top, at.y - r);
+        b.bottom = Math.max(b.bottom, at.y + r);
       }
       return b;
     }

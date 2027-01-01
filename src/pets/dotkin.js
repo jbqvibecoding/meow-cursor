@@ -41,6 +41,7 @@
       super(spec, options);
       this.me = wasm.room();
       if (this.me < 0) throw new Error('too many dotkin animals at once');
+      this.bows = true;
       wasm.arrive(this.me, spec.number, this.ex, this.ey, (Math.random() * 1e6) | 0);
       this.h = [0, 1, 2].map((i) => wasm.head(this.me, i));
       this.dress();

@@ -89,6 +89,9 @@
     lying() {
       return this.act === 'sleep' || this.raw === BLISS;
     }
+    dozing() {
+      return this.act === 'sleep'; // on its back it is not asleep, only happy
+    }
     reach() {
       return 26 * UNIT * this.scale;
     }

@@ -255,6 +255,10 @@
       for (let i = this.residents.length - 1; i >= 0; i--) if (this.residents[i].under(x, y, 2)) return this.residents[i];
       return null;
     }
+    // Does a hand hold or stroke one right now?
+    get handling() {
+      return !!this.pressed || this.overFor > 0.25;
+    }
     // The one the pointer is on. With a button down it is somebody else's business, unless it went down right here: then the
     // grip will tell in a moment.
     reached() {
