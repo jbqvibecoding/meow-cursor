@@ -5,7 +5,7 @@
   const { Pets, DeskModel } = globalScope;
   const MOST = 5; // pets
   const ZEST = { calm: 0.55, normal: 1, lively: 1.8 };
-  const PARTS = []; // what else there is, each in a file of its own: made once for every world
+  const PARTS = []; // what else there is (toys, friends, music, ...), each in a file of its own: made once for every world
 
   class DockWorld {
     // display = { x, y, width, height }; loud = this page may make sounds (only one may); tell(what, more) says something to
@@ -29,9 +29,18 @@
       this.over = null;
       this.overFor = 0;
       this.asked = ''; // the grip we have asked for
+      this.tracked = new Map(); // windows that pets stand on, and where the helper has seen them last
+      this.tracking = '';
       this.time = 0;
-      this.sound = 0;
+      this.there = 0; // 0..1, how much one sees of the things: they come and go as softly as the pets
       this.parts = PARTS.map((Part) => new Part(this));
+    }
+    // One of the other things in this world, by the name of its class.
+    part(name) {
+      return this.parts.find((p) => p.constructor.name === name);
+    }
+    now() {
+      return new Date();
     }
 
     // ---- what it is told
@@ -64,13 +73,15 @@
         }
         case 'windows':
           this.windows = ev.windows.map(here);
+          // The list takes its time. Where somebody looks at a window all the time, that is newer.
+          for (const w of this.windows) {
+            const t = this.tracked.get(w.id);
+            if (t && this.time - t.seen < 0.5) Object.assign(w, t.at);
+          }
           this.refloor();
           break;
         case 'track':
           this.follow(ev.at.lost ? ev.at : here(ev.at));
-          break;
-        case 'sound':
-          this.sound = ev.level;
           break;
         case 'who':
           this.who = ev.who;
@@ -94,6 +105,7 @@
       if (ev.x != null) {
         const x = ev.x - this.display.x, y = ev.y - this.display.y, far = Math.hypot(x - p.x, y - p.y);
         if (far > 0) {
+          this.seenMouse = true;
           if (far < 400) for (const r of this.residents) r.mind.strokedBy(far);
           p.x = x;
           p.y = y;
@@ -128,8 +140,8 @@
       const { who } = this.pressed;
       this.pressed = null;
       this.clicked = -1;
-      if (who.mode === 'hand') who.release();
-      else if (who.mode === 'floor') who.mind.poked();
+      if (who.held) who.release();
+      else who.poke();
     }
 
     // ---- floors
@@ -145,12 +157,31 @@
       const was = r.floor, near = (f) => Math.max(f.x0 - r.x, r.x - f.x1, 0);
       const same = this.floors.filter((f) => (was.kind === 'window' ? f.win === was.win && near(f) < r.half : f.kind !== 'window'));
       const f = same.sort((a, b) => near(a) - near(b))[0];
+      r.covered = !f && this.lidOver(r);
+      if (r.covered) return;
       if (!f || f.y > was.y + 1) return r.drop(); // gone, or further down
       r.rise += was.y - f.y;
       r.floor = f;
+      r.squeeze();
+    }
+    // Is its window still there, only with another one in front of this place?
+    lidOver(r) {
+      const f = r.floor, w = f.kind === 'window' && this.windows.find((v) => v.id === f.win);
+      return !!w && Math.abs(w.y - f.y) < 2 && r.x > w.x - r.half && r.x < w.x + w.width + r.half && DeskModel.hasRoom(this.screen, w, 60 * this.scale);
+    }
+    // Windows that pets stand on are watched closely.
+    watchWindows() {
+      const on = [...new Set(this.residents.filter((r) => r.floor && r.floor.kind === 'window').map((r) => r.floor.win))].sort().join(' ');
+      if (on === this.tracking) return;
+      this.tracking = on;
+      this.tracked.clear();
+      this.tell('track', on ? on.split(' ').map(Number) : []);
     }
     // A window that pets stand on has moved, or is gone.
     follow(at) {
+      const { id, ...place } = at;
+      if (at.lost) this.tracked.delete(id);
+      else this.tracked.set(id, { at: place, seen: this.time });
       for (const r of this.residents) {
         const f = r.floor;
         if (!f || f.kind !== 'window' || f.win !== at.id) continue;
@@ -163,8 +194,9 @@
       else Object.assign(w, at);
       this.refloor();
     }
-    floorsFor() {
-      return this.floors;
+    // What something can land on. One that jumps down from a window does not stop at its edge.
+    floorsFor(r) {
+      return r && r.through ? this.floors.filter((f) => f.win !== r.through) : this.floors;
     }
     // How far down something at x, y would fall.
     landing(x, y) {
@@ -246,14 +278,15 @@
       r.lift = 1;
     }
 
-    // ---- the hand
+    // ---- the hand. What it can take, a pet or a toy, has: spot() = where it is, held, grab(pointer), release(), poke()
     get touchable() {
       return !!this.settings.touch && !this.hidden();
     }
-    // The pet at this place, the one in front if there are several.
+    // What is at this place, the one in front if there are several. (A part has under() for what is drawn in front of the pets,
+    // underBelow() for what is drawn behind them.)
     under(x, y) {
-      for (let i = this.residents.length - 1; i >= 0; i--) if (this.residents[i].under(x, y, 2)) return this.residents[i];
-      return null;
+      const thing = (how) => this.parts.reduce((found, p) => found || (p[how] && p[how](x, y)) || null, null);
+      return thing('under') || this.residents.filter((r) => r.under(x, y, 2)).pop() || thing('underBelow');
     }
     // Does a hand hold or stroke one right now?
     get handling() {
@@ -274,10 +307,10 @@
       this.overFor = now && now === this.over ? this.overFor + dt : 0;
       this.over = now;
       let say = '', rect = null;
-      if (now && now.pet && (this.pressed || this.overFor > 0.06)) {
+      if (now && (this.pressed || this.overFor > 0.06)) {
         if (this.pressed && this.asked) return; // it stays where it was pressed
-        const b = now.pet.box(), even = (v) => Math.round(v / 4) * 4;
-        rect = { x: even(now.x + b.left) + this.display.x, y: even(now.y + b.top) + this.display.y, width: even(b.right - b.left) + 4, height: even(b.bottom - b.top) + 4 };
+        const b = now.spot(), even = (v) => Math.round(v / 4) * 4;
+        rect = { x: even(b.left) + this.display.x, y: even(b.top) + this.display.y, width: even(b.right - b.left) + 4, height: even(b.bottom - b.top) + 4 };
         say = JSON.stringify(rect);
       }
       if (say === this.asked) return;
@@ -289,9 +322,9 @@
       if (!h) return;
       h.for += dt;
       const r = h.who;
-      if (r.mode !== 'hand') {
-        if ((h.for > 0.16 || Math.hypot(p.x - h.x, p.y - h.y) > 5) && r.pet) r.grab(p);
-      } else if ((p.x < this.left || p.x >= this.right || p.y < this.top || p.y >= this.bottom) && this.time > (h.asked || 0)) {
+      if (!r.held) {
+        if (h.for > 0.16 || Math.hypot(p.x - h.x, p.y - h.y) > 5) r.grab(p);
+      } else if (r.mind && (p.x < this.left || p.x >= this.right || p.y < this.top || p.y >= this.bottom) && this.time > (h.asked || 0)) {
         // Over the edge: to the next screen, if the main process knows one there.
         h.asked = this.time + 0.1;
         this.tell('handover', { index: r.index, x: r.x + this.display.x, y: r.y + this.display.y, energy: r.mind.energy });
@@ -324,17 +357,28 @@
         if (awake || r.alpha > 0.01) r.step(dt);
       }
       for (const part of this.parts) if (part.step) part.step(dt);
+      const shown = awake && this.residents.length ? 1 : 0;
+      this.there = Math.abs(shown - this.there) < 0.01 ? shown : this.there + (shown - this.there) * (1 - Math.exp(-dt / 0.12));
       this.effects.step(dt);
       this.askForGrip(dt);
+      this.watchWindows();
+    }
+    // What else a pet could do just now, as in DockMind.choose: [name, how much it would like to, () => the script]
+    whims(mind) {
+      return this.parts.flatMap((p) => (p.whims ? p.whims(mind) : []));
     }
     // What a pet says, or what one hears of something that happens to it.
     play(voice, event) {
       const a = this.all;
-      if (this.loud && a.sounds && this.awake() && globalScope.MeowSound) globalScope.MeowSound.play(voice, event, a.volume);
+      if (!this.loud || !a.sounds || !this.awake() || !globalScope.MeowSound) return;
+      this.saidAt = this.time;
+      globalScope.MeowSound.play(voice, event, a.volume);
     }
     purr(mind) {
       const a = this.all, cat = /^cat/.test(mind.body.spec.voice || 'cat');
-      if (cat && this.loud && a.sounds && globalScope.MeowSound) globalScope.MeowSound.purr(a.volume);
+      if (!cat || !this.loud || !a.sounds || !globalScope.MeowSound) return;
+      this.saidAt = this.time;
+      globalScope.MeowSound.purr(a.volume);
     }
     // A paw hits an icon.
     knock(icon) {
@@ -350,7 +394,7 @@
     // Seconds until another picture is worth it.
     patience() {
       if (!this.settings || !this.screen) return 0.25;
-      let most = 0.25;
+      let most = this.there % 1 ? 0 : 0.25;
       if (this.effects.busy) most = this.effects.all.every((e) => e.kind === 'z') ? 0.05 : 0;
       for (const r of this.residents) most = Math.min(most, r.patience());
       for (const part of this.parts) if (part.patience) most = Math.min(most, part.patience());
@@ -358,14 +402,21 @@
     }
     // Every place it draws on, to be wiped before the next picture.
     bounds() {
-      return [...this.residents, this.effects, ...this.parts].map((t) => t.bounds && t.bounds()).flat().filter(Boolean);
+      return [...this.residents, this.effects, ...(this.there ? this.parts : [])].map((t) => t.bounds && t.bounds()).flat().filter(Boolean);
     }
     draw(ctx) {
       const held = (r) => (r.mode === 'hand' ? 2 : r.mode === 'air' ? 1 : 0);
-      for (const part of this.parts) if (part.drawBelow) part.drawBelow(ctx);
-      for (const r of this.residents.slice().sort((a, b) => held(a) - held(b))) r.draw(ctx);
-      for (const part of this.parts) if (part.draw) part.draw(ctx);
+      this.drawThings(ctx, 'drawBelow');
+      for (const r of this.residents.filter((o) => !o.inside).sort((a, b) => held(a) - held(b))) r.draw(ctx);
+      this.drawThings(ctx, 'draw');
       this.effects.draw(ctx);
+    }
+    drawThings(ctx, how) {
+      if (!this.there) return;
+      ctx.save();
+      ctx.globalAlpha = this.there;
+      for (const part of this.parts) if (part[how]) part[how](ctx);
+      ctx.restore();
     }
     free() {
       for (const r of this.residents) r.free();

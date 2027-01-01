@@ -6,6 +6,7 @@ class DockPets {
   constructor({ desk, overlays, mouse, grip, settings }) {
     Object.assign(this, { desk, overlays, mouse, grip, settings });
     this.away = new Map(); // place in the settings -> id of the display it was carried to
+    this.tracking = '';
     desk.on('change', (kind) => {
       for (const o of overlays.alive()) if (o.listens) this.tell(o, kind);
       if (kind === 'screens') this.settle();
@@ -34,7 +35,9 @@ class DockPets {
   }
   // Everybody knows who lives on its screen.
   settle() {
-    const home = this.home(), all = this.overlays.alive();
+    const home = this.home(), all = this.overlays.alive(), { enabled, touch } = this.settings().dock;
+    if (enabled && touch) this.grip.prepare();
+    else this.grip.close();
     for (const [i, id] of this.away) if (!all.some((o) => o.display.id === id) || (home && id === home.display.id)) this.away.delete(i);
     for (const o of all) {
       if (!o.listens) continue;
@@ -45,6 +48,14 @@ class DockPets {
     }
   }
 
+  // The helper keeps an eye on every window that a pet stands on.
+  track() {
+    const ids = [...new Set(this.overlays.alive().flatMap((o) => o.stands || []))].join(' ');
+    if (ids === this.tracking) return;
+    this.tracking = ids;
+    this.desk.helper.send(ids ? 'TRACK ' + ids : 'UNTRACK');
+  }
+
   // What the page of an overlay has to say.
   told(from, what, more) {
     if (!from) return;
@@ -52,10 +63,15 @@ class DockPets {
       case 'hello': // it has just been loaded
         from.listens = true;
         from.who = null;
+        from.stands = [];
+        this.track();
         for (const kind of ['screens', 'windows', 'sound']) this.tell(from, kind);
         return this.settle();
       case 'grip':
         return this.grip.ask(from, more);
+      case 'track': // the windows its pets stand on
+        from.stands = more;
+        return this.track();
       case 'handover': {
         const to = this.mouse.at && this.overlays.at(this.mouse.at);
         if (!to || to === from || !to.listens) return;

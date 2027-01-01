@@ -35,6 +35,11 @@
       this.sway = this.swayTo = 0;
       this.alpha = 0;
       this.seen = true;
+      this.covered = false; // another window lies over the one it stands on
+      this.coveredFor = 0;
+      this.through = 0; // the window whose edge it falls past
+      this.perch = 0; // so much higher than its floor it stands, on something soft
+      this.inside = null; // what it lies in: that draws it then, between its back and its front
       this.pet = null;
       this.mind = new globalScope.DockMind(this);
       this.seed = Math.random() * 100;
@@ -88,11 +93,27 @@
       const h = this.pet.head();
       return { x: this.x + this.slide + h.x, y: this.y + this.rise + h.y, r: h.r };
     }
+    // How far its nose is from where it stands.
+    get reach() {
+      const h = this.pet.head();
+      return Math.abs(h.x) + h.r * 0.85;
+    }
+    // What a hand can touch.
+    spot() {
+      const b = this.pet.box();
+      return { left: this.x + b.left, top: this.y + b.top, right: this.x + b.right, bottom: this.y + b.bottom };
+    }
     // Is this point on it? `more` = pixels around it that count too.
     under(x, y, more = 0) {
-      if (!this.pet || !this.seen) return false;
-      const b = this.pet.box();
-      return x > this.x + b.left - more && x < this.x + b.right + more && y > this.y + b.top - more && y < this.y + b.bottom + more;
+      if (!this.pet || !this.seen || this.covered) return false;
+      const s = this.spot();
+      return x > s.left - more && x < s.right + more && y > s.top - more && y < s.bottom + more;
+    }
+    get held() {
+      return this.mode === 'hand';
+    }
+    poke() {
+      if (this.mode === 'floor') this.mind.poked();
     }
 
     // ---- moving on the floor: the pointer it follows is led there, and it does the walking
@@ -132,9 +153,9 @@
       this.side = this.facing;
       this.x += this.slide;
       this.y += this.rise;
-      this.slide = this.rise = 0;
+      this.slide = this.rise = this.perch = 0;
       this.mode = 'air';
-      this.floor = null;
+      this.floor = this.inside = null;
     }
     jump(vx, vy) {
       if (this.mode === 'hand') return;
@@ -161,16 +182,36 @@
       this.loose();
       this.vx = this.vy = 0;
       this.flight = null;
+      this.covered = false;
       this.mind.lostFloor();
+    }
+    // Off it goes, straight to the Dock. Nobody sees how.
+    comeHome() {
+      const w = this.world, at = w.entrance(w.residents.filter((r) => r !== this && r.mode === 'floor').slice(0, 1));
+      this.drop();
+      Object.assign(this, { x: at.x, y: at.y, alpha: 0 });
+      this.pet.place(this.x, this.y);
+    }
+    // The floor may have become shorter: it has to stand where there still is one.
+    squeeze() {
+      const f = this.floor, room = Math.min(this.half, (f.x1 - f.x0) / 2), x = clamp(this.x, f.x0 + room, f.x1 - room), dx = x - this.x;
+      if (!dx || !this.pet) return;
+      this.slide -= dx;
+      this.shift(dx);
+    }
+    // It is taken along, and the pointer it follows with it.
+    shift(dx, dy = 0) {
+      this.x += dx;
+      this.y += dy;
+      this.led += dx;
+      this.to += dx;
+      if (this.pet) this.pet.place(this.x, this.y);
     }
     // The window it stands on is somewhere else now.
     ride(at) {
       const f = this.floor, dx = at.x - f.win0.x, dy = at.y - f.win0.y;
-      this.x += dx;
-      this.led += dx;
-      this.to += dx;
-      this.y += dy;
-      if (this.pet) this.pet.place(this.x, this.y);
+      this.sway = clamp(this.sway - dx * 0.3, -8, 8); // it is taken along by its feet
+      this.shift(dx, dy);
       this.floor = { ...f, x0: f.x0 + dx, x1: f.x1 + dx, y: f.y + dy, win0: { x: at.x, y: at.y } };
     }
 
@@ -253,6 +294,7 @@
       this.flight = { t: 0, for: Math.max(0.12, Math.min(t * 0.9, thrown ? 1.1 : 0.32)), from: this.tilt, to: thrown ? Math.sign(this.vx || 1) * TURN : 0 };
       this.thrown = speed > 900;
       this.fellFrom = this.y;
+      this.put = true; // wherever it lands, that is where somebody wants it
       this.mind.released(speed);
     }
 
@@ -260,7 +302,13 @@
     step(dt) {
       if (!this.pet && !this.arrive()) return;
       const p = this.pet;
-      this.alpha += ((this.seen ? 1 : 0) - this.alpha) * (1 - Math.exp(-dt / 0.12));
+      this.alpha += ((this.seen && !this.covered ? 1 : 0) - this.alpha) * (1 - Math.exp(-dt / 0.12));
+      this.coveredFor = this.covered ? this.coveredFor + dt : 0;
+      if (this.covered) {
+        // It ducks and waits. But not for ever.
+        if (this.coveredFor > 30) this.comeHome();
+        return;
+      }
       this.mind.step(dt);
       if (this.mode === 'hand') this.carry(dt);
       else if (this.mode === 'air') this.fly(dt);
@@ -269,7 +317,7 @@
       this.squashV += (-620 * this.squash - 21 * this.squashV) * dt;
       this.squash = clamp(this.squash + this.squashV * dt, -0.3, 0.5);
       this.sway += (this.swayTo - this.sway) * (1 - Math.exp(-dt / 0.09));
-      const grounded = this.mode === 'floor';
+      const grounded = this.mode === 'floor' && !this.inside;
       if (p.shadow !== grounded) {
         p.shadow = grounded;
         p.paperAge = Infinity;
@@ -288,7 +336,7 @@
       this.to += x - p.x;
       this.speed = (x - this.x) / dt;
       this.slide *= Math.exp(-dt / 0.06);
-      this.rise *= Math.exp(-dt / 0.06);
+      this.rise += (-this.perch - this.rise) * (1 - Math.exp(-dt / 0.06));
       this.x = x;
       this.y = f.y;
       p.place(x, f.y);
@@ -341,6 +389,7 @@
         return;
       }
       this.bounced = false;
+      this.through = 0;
       this.mode = 'floor';
       this.floor = f;
       this.vx = this.vy = this.rise = 0;
@@ -356,8 +405,8 @@
     // ---- drawing
     // Pictures a second that are worth it: 0 = every frame.
     patience() {
-      if (!this.pet || this.alpha < 0.01) return 0.1;
-      const still = this.mode === 'floor' && !this.nod && Math.abs(this.rise) + Math.abs(this.slide) < 0.2 && Math.abs(this.squash) < 0.004 && Math.abs(this.squashV) < 0.05 && Math.abs(this.speed || 0) < 1 && Math.abs(this.sway - this.swayTo) < 0.3 && !this.swayTo;
+      if (!this.pet || this.alpha < 0.01) return 0.25;
+      const still = this.mode === 'floor' && !this.nod && Math.abs(this.rise + this.perch) + Math.abs(this.slide) < 0.2 && Math.abs(this.squash) < 0.004 && Math.abs(this.squashV) < 0.05 && Math.abs(this.speed || 0) < 1 && Math.abs(this.sway - this.swayTo) < 0.3 && !this.swayTo;
       if (!still || this.alpha < 0.98 || this.to !== this.led) return 0;
       return this.pet.act === 'sleep' ? 0.1 : this.pet.calm ? 0.05 : 0;
     }

@@ -5,6 +5,7 @@
   const { clamp } = Pets;
 
   const HELD = new Set(['attend', 'boop', 'wake', 'startle']); // a hand on it changes nothing about these
+  const IDLE = new Set(['', 'rest', 'stroll', 'watch', 'icon', 'recover', 'listen']); // and these it leaves for something better
 
   class Mind {
     constructor(body) {
@@ -25,6 +26,7 @@
       this.sleeping = 0; // seconds
       this.nextZ = 0;
       this.bubble = 0;
+      this.hunger = 0.3 + 0.3 * this.dice();
       this.ready = {}; // what has to wait, until when
     }
     get world() {
@@ -42,6 +44,12 @@
       if (now < (this.ready[what] || 0)) return false;
       this.ready[what] = now + seconds;
       return true;
+    }
+
+    // Would it come along if somebody had a better idea?
+    get free() {
+      const b = this.body;
+      return !!b.pet && b.seen && !b.covered && b.mode === 'floor' && !b.asleep && !this.hoverFor && (!this.plan || IDLE.has(this.doing));
     }
 
     // ---- time
@@ -71,6 +79,7 @@
       this.hoverFor = over ? this.hoverFor + dt : 0;
       this.sinceHover = over ? 0 : this.sinceHover + dt;
       this.strokes *= Math.exp(-1.5 * dt);
+      this.hunger = Math.min(1, this.hunger + dt / 14400); // four hours
       if (this.hoverFor > 0.16 && !(this.plan && HELD.has(this.doing))) this.begin(this.attend(), 'attend');
 
       if (b.asleep) this.dream(dt);
@@ -153,7 +162,7 @@
         ['nap', tired > 0.75 ? 9 : tired > 0.45 ? 2.5 * tired : 0.15, () => this.nap((this.between(35, 100) / zest) * (this.lazy ? 1.6 : 1))],
         ['icon', icons.length ? 1.3 * zest * this.energy : 0, () => this.visit(this.pick(icons))],
         ['watch', near ? 4 * this.keen : 0, () => this.watch(this.between(3, 7))]
-      ].concat(w.whims ? w.whims(this) : []);
+      ].concat(w.whims(this));
       let sum = 0;
       for (const x of whims) sum += Math.max(0, x[1]);
       let at = this.dice() * sum;
@@ -340,17 +349,17 @@
         yield* this.wait(0.14);
       }
     }
-    // The pointer interests it. Near enough to the floor it is prey.
-    *watch(seconds) {
-      const b = this.body, w = this.world, p = w.pointer;
+    // The pointer interests it, or whatever else `p` is. Near enough to the floor it is prey.
+    *watch(seconds, p = this.world.pointer) {
+      const b = this.body, w = this.world;
       try {
         for (let t = 0; t < seconds; t += this.dt) {
           const dx = p.x - b.x, above = b.floor.y - p.y;
           if (Math.abs(dx) > 14 && Math.sign(dx) !== b.facing) yield* this.face(Math.sign(dx));
           b.swayTo = clamp(dx / 30, -1, 1) * 4 * w.scale;
-          if (above > -10 && above < 130 * w.scale && p.idle < 0.6 && Math.abs(dx) < 420 * w.scale && this.dice() < this.dt * 1.1 * this.keen * w.zest) {
+          if (above > -10 && above < 130 * w.scale && p.idle < 0.6 && Math.abs(dx) < 420 * w.scale && this.dice() < this.dt * (p.caught ? 3 : 1.1) * this.keen * w.zest) {
             b.swayTo = 0;
-            return yield* this.chase();
+            return yield* this.chase(p);
           }
           yield;
         }
@@ -358,8 +367,9 @@
         b.swayTo = 0;
       }
     }
-    *chase() {
-      const b = this.body, w = this.world, p = w.pointer, s = w.scale;
+    // p = { x, y }, and caught() for somebody who wants to know that a paw has hit it
+    *chase(p = this.world.pointer) {
+      const b = this.body, w = this.world, s = w.scale, got = () => p.caught && Math.hypot(b.headAt().x - p.x, b.headAt().y - p.y) < 34 * s && p.caught(b);
       // It crouches and wiggles first.
       for (let i = 0; i < 3; i++) {
         b.nod = 0.1;
@@ -381,8 +391,12 @@
             b.squashV += 2.5;
             yield* this.wait(0.12);
             b.jump(clamp(dx * 2, -160, 160), -Math.sqrt(2 * 2300 * Math.min(above, 120 * s)));
+            yield* this.until(() => got() || b.mode === 'floor', 2);
             yield* this.until(() => b.mode === 'floor', 2);
-          } else yield* this.paw(this.dice() < 0.5 ? 0 : 1);
+          } else {
+            yield* this.paw(this.dice() < 0.5 ? 0 : 1);
+            got();
+          }
         }
         yield;
       }

@@ -7,7 +7,7 @@
 //   {"t":"track","id":1,"at":[..]}   {"t":"lost","id":1}
 //   {"t":"sound","level":0.5}        there is no loudness here, only whether something plays
 //   {"t":"ax","allowed":true}        may the icons of the Dock be read exactly?
-// From the app: TRACK <id> | UNTRACK | AX_REQUEST | QUIT
+// From the app: TRACK <id> <id> .. | UNTRACK | AX_REQUEST | QUIT
 //
 // Windows come without their titles, and nothing is captured, so no permission is needed. The Dock's icons are worked out
 // from its settings; only after AX_REQUEST, when the user has allowed "Accessibility", they are read one by one.
@@ -285,22 +285,31 @@ static void sayWindows(const Look *look) {
     sayOnce(@"windows", [NSString stringWithFormat:@"{\"t\":\"windows\",\"list\":[%@]}", [list componentsJoinedByString:@","]]);
 }
 
-// ---------------------------------------------------------------- the window a pet stands on
-static uint32_t gTracked;
-static void track(void) {
-    if (!gTracked) return;
-    const void *ids[1] = {(const void *)(uintptr_t)gTracked};
-    CFArrayRef one = CFArrayCreate(NULL, ids, 1, NULL);
-    NSArray *told = CFBridgingRelease(CGWindowListCreateDescriptionFromArray(one));
-    CFRelease(one);
-    NSDictionary *w = told.firstObject;
-    CGRect at;
-    if (!w || ![w[(id)kCGWindowIsOnscreen] boolValue] || !CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)w[(id)kCGWindowBounds], &at)) {
-        sayOnce(@"track", [NSString stringWithFormat:@"{\"t\":\"lost\",\"id\":%u}", gTracked]);
-        gTracked = 0;
-        return;
+// ---------------------------------------------------------------- the windows that pets stand on
+static NSArray<NSNumber *> *gTracked;
+static int gQuiet; // so many looks without anything moving
+
+// The answer: has one of them moved?
+static BOOL track(void) {
+    const void *ids[16];
+    CFIndex n = 0;
+    for (NSNumber *i in gTracked) if (n < 16) ids[n++] = (const void *)(uintptr_t)i.unsignedIntValue;
+    CFArrayRef all = CFArrayCreate(NULL, ids, n, NULL);
+    NSArray *told = CFBridgingRelease(CGWindowListCreateDescriptionFromArray(all));
+    CFRelease(all);
+    BOOL moved = NO;
+    for (NSNumber *i in gTracked) {
+        NSString *say = [NSString stringWithFormat:@"{\"t\":\"lost\",\"id\":%@}", i], *kind = [NSString stringWithFormat:@"track%@", i];
+        for (NSDictionary *w in told) {
+            CGRect at;
+            if ([w[(id)kCGWindowNumber] unsignedIntValue] != i.unsignedIntValue || ![w[(id)kCGWindowIsOnscreen] boolValue]) continue;
+            if (CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)w[(id)kCGWindowBounds], &at))
+                say = [NSString stringWithFormat:@"{\"t\":\"track\",\"id\":%@,\"at\":%@}", i, place(at)];
+        }
+        if (![gLast[kind] isEqual:say]) moved = YES;
+        sayOnce(kind, say);
     }
-    sayOnce(@"track", [NSString stringWithFormat:@"{\"t\":\"track\",\"id\":%u,\"at\":%@}", gTracked, place(at)]);
+    return moved;
 }
 
 // ---------------------------------------------------------------- sound
@@ -351,21 +360,23 @@ int deskMain(void) {
     static NSArray *timers;
     static dispatch_source_t follow;
     leaveWithParent(nil);
-    void (^stop)(void) = ^{
-        if (follow) dispatch_source_cancel(follow);
-        follow = nil;
-        gTracked = 0;
-    };
     readCommands(^(NSString *line) {
         if ([line hasPrefix:@"TRACK "]) {
-            gTracked = (uint32_t)[line substringFromIndex:6].longLongValue;
-            [gLast removeObjectForKey:@"track"];
+            NSMutableArray *ids = [NSMutableArray array];
+            for (NSString *word in [[line substringFromIndex:6] componentsSeparatedByString:@" "]) if (word.longLongValue > 0) [ids addObject:@((uint32_t)word.longLongValue)];
+            gTracked = ids;
+            gQuiet = 0;
+            for (NSNumber *i in ids) [gLast removeObjectForKey:[NSString stringWithFormat:@"track%@", i]]; // told anew, even if nothing has moved
+            // As often as the screen shows a new picture while one moves or may begin to, else now and then.
             if (!follow) follow = every(0.016, ^{
-                track();
-                if (!gTracked) stop();
+                if (NSEvent.pressedMouseButtons) gQuiet = 0;
+                else if (gQuiet++ > 40 && gQuiet % 6) return;
+                if (track()) gQuiet = 0;
             });
         } else if ([line isEqualToString:@"UNTRACK"]) {
-            stop();
+            if (follow) dispatch_source_cancel(follow);
+            follow = nil;
+            gTracked = nil;
         } else if ([line isEqualToString:@"AX_REQUEST"]) {
             AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef) @{(__bridge id)kAXTrustedCheckOptionPrompt : @YES});
             gIconsAt = 0;

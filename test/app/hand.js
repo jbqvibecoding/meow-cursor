@@ -1,42 +1,74 @@
-// A hand on the real mouse of this computer, for the scenes that use the real desktop. The whole movement is given to the
-// system in one go, as a list of steps: [x, y, 'down' | 'up' | '', seconds to wait afterwards], x and y in its own pixels.
+// A hand on the real mouse of this computer, for the scenes that use the real desktop. A movement is given to the system as
+// a list of steps: [x, y, what, seconds to wait afterwards], x and y in its own pixels, what = '' | 'down' | 'up' (the left
+// button) | 'down1' | 'up1' (the right one).
 const { spawn } = require('child_process');
 
 const WIN = `
+$ErrorActionPreference = 'Stop'
 Add-Type -Name M -Namespace H -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);'
 [H.M]::SetProcessDPIAware() | Out-Null
-'READY'
-foreach ($s in ($env:STEPS | ConvertFrom-Json)) {
-  [H.M]::SetCursorPos($s[0], $s[1]) | Out-Null
-  [H.M]::mouse_event(1, 0, 0, 0, 0)
-  if ($s[2] -eq 'down') { [H.M]::mouse_event(2, 0, 0, 0, 0) }
-  if ($s[2] -eq 'up') { [H.M]::mouse_event(4, 0, 0, 0, 0) }
-  Start-Sleep -Milliseconds ([int]($s[3] * 1000))
+$flag = @{ 'down' = 2; 'up' = 4; 'down1' = 8; 'up1' = 16 }
+[Console]::Out.WriteLine('done')
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  foreach ($s in ($line | ConvertFrom-Json)) {
+    [H.M]::SetCursorPos($s[0], $s[1]) | Out-Null
+    [H.M]::mouse_event(1, 0, 0, 0, 0)
+    if ($s[2]) { [H.M]::mouse_event($flag[$s[2]], 0, 0, 0, 0) }
+    Start-Sleep -Milliseconds ([int]($s[3] * 1000))
+  }
+  [Console]::Out.WriteLine('done')
 }`;
 const MAC = `
 ObjC.import('CoreGraphics'); ObjC.import('Foundation');
-var steps = JSON.parse(ObjC.unwrap($.NSProcessInfo.processInfo.environment.objectForKey('STEPS'))), held = false;
-steps.forEach(function (s) {
-  var kind = s[2] === 'down' ? $.kCGEventLeftMouseDown : s[2] === 'up' ? $.kCGEventLeftMouseUp : held ? $.kCGEventLeftMouseDragged : $.kCGEventMouseMoved;
-  if (s[2]) held = s[2] === 'down';
-  var e = $.CGEventCreateMouseEvent(null, kind, { x: s[0], y: s[1] }, $.kCGMouseButtonLeft);
-  $.CGEventPost($.kCGHIDEventTap, e);
+var input = $.NSFileHandle.fileHandleWithStandardInput, output = $.NSFileHandle.fileHandleWithStandardOutput;
+var say = function (s) { output.writeData($(s + '\\n').dataUsingEncoding(4)); };
+var held = '', rest = '';
+var KIND = { down: $.kCGEventLeftMouseDown, up: $.kCGEventLeftMouseUp, down1: $.kCGEventRightMouseDown, up1: $.kCGEventRightMouseUp };
+var step = function (s) {
+  var right = /1$/.test(s[2] || held), kind = s[2] ? KIND[s[2]] : held === 'down' ? $.kCGEventLeftMouseDragged : held ? $.kCGEventRightMouseDragged : $.kCGEventMouseMoved;
+  if (s[2]) held = /^down/.test(s[2]) ? s[2] : '';
+  $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent(null, kind, { x: s[0], y: s[1] }, right ? $.kCGMouseButtonRight : $.kCGMouseButtonLeft));
   $.NSThread.sleepForTimeInterval(s[3]);
-});`;
+};
+say('done');
+for (;;) {
+  var data = input.availableData;
+  if (!data.length) break;
+  rest += ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, 4));
+  for (var end; (end = rest.indexOf('\\n')) >= 0; say('done')) {
+    var line = rest.slice(0, end);
+    rest = rest.slice(end + 1);
+    JSON.parse(line).forEach(step);
+  }
+}`;
 
-// Resolves when the hand is done.
-exports.move = (steps) =>
-  new Promise((resolve, reject) => {
-    const env = { ...process.env, STEPS: JSON.stringify(steps) };
-    const p =
-      process.platform === 'win32'
-        ? spawn('powershell', ['-NoProfile', '-Command', WIN], { env })
-        : spawn('osascript', ['-l', 'JavaScript', '-e', MAC], { env });
-    let said = '';
-    p.stderr.on('data', (d) => (said += d));
-    p.on('error', reject);
-    p.on('exit', (code) => (code ? reject(new Error(`the hand: ${said || code}`)) : resolve()));
+// Resolves with the hand when it can move. move(steps) resolves when they are done.
+exports.hand = async () => {
+  const p =
+    process.platform === 'win32'
+      ? spawn('powershell', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(WIN, 'utf16le').toString('base64')])
+      : spawn('osascript', ['-l', 'JavaScript', '-e', MAC]);
+  let said = '', waiting = [], over = null;
+  const end = (why) => {
+    over = new Error(`the hand: ${why} ${said}`);
+    for (const w of waiting.splice(0)) w.reject(over);
+  };
+  const done = () => new Promise((resolve, reject) => (over ? reject(over) : waiting.push({ resolve, reject })));
+  p.stderr.on('data', (d) => (said += d));
+  p.stdout.on('data', (d) => {
+    for (const line of String(d).split('\n')) if (line.trim() === 'done' && waiting.length) waiting.shift().resolve();
   });
+  p.on('error', (e) => end(e.message));
+  p.on('exit', (code) => end(`has ended (${code})`));
+  await done();
+  return {
+    move(steps) {
+      p.stdin.write(JSON.stringify(steps) + '\n');
+      return done();
+    },
+    stop: () => p.stdin.end()
+  };
+};
 
 // From one place to another in so many steps.
 exports.line = (from, to, seconds) => {

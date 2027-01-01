@@ -15,12 +15,18 @@
     return screen.bar && screen.edge === 'bottom' && !screen.autohide ? screen.bar : null;
   }
 
-  // The edges of windows from front to back. `tall` = how much room a pet needs above one. win0 = where the window was then.
+  // Is there room for a pet so tall on the upper edge of this window?
+  function hasRoom(screen, w, tall) {
+    const all = screen.work || screen.at;
+    return w.solid && w.y - tall >= all.y && w.y <= bottom(all) - 40;
+  }
+
+  // The edges of windows from front to back. win0 = where the window was then.
   function ledges(screen, windows, tall) {
-    const { at, work } = screen, found = [];
+    const { at } = screen, found = [];
     windows.forEach((w, i) => {
       const y = w.y;
-      if (!w.solid || y - tall < (work || at).y || y > bottom(work || at) - 40) return;
+      if (!hasRoom(screen, w, tall)) return;
       let free = [[Math.max(w.x, at.x) + 6, Math.min(right(w), right(at)) - 6]];
       for (const front of windows.slice(0, i)) if (front.y <= y + 1 && bottom(front) > y - 2) free = cut(free, front.x, right(front));
       for (const [x0, x1] of free) if (x1 - x0 >= SHORTEST) found.push({ kind: 'window', win: w.id, x0, x1, y, win0: { x: w.x, y } });
@@ -62,7 +68,7 @@
     return best;
   }
 
-  const api = { floorsOf, ledges, iconsOf, bareScreen, bottomBar, floorBelow, cut };
+  const api = { floorsOf, ledges, hasRoom, iconsOf, bareScreen, bottomBar, floorBelow, cut };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else globalScope.DeskModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

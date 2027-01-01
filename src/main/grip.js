@@ -10,7 +10,12 @@ const IS_MAC = process.platform === 'darwin';
 class Grip {
   // tell(overlay, event): what the hand does, for the page that has asked for the grip. made(handle): the window is new.
   constructor({ tell, made }) {
-    Object.assign(this, { tell, made, win: null, rect: null, overlay: null, down: false });
+    Object.assign(this, { tell, made, win: null, handle: null, rect: null, overlay: null, down: false });
+  }
+
+  // Loading the page takes a moment: whoever clicks the very first time must not have to wait for it.
+  prepare() {
+    if (!this.win || this.win.isDestroyed()) this.open();
   }
 
   open() {
@@ -39,8 +44,10 @@ class Grip {
     onEveryDesktop(win);
     keepOnTop(win);
     win.loadFile(path.join(__dirname, '..', 'overlay', 'grip.html'));
+    win.webContents.on('render-process-gone', () => win.isDestroyed() || win.destroy());
     this.win = win;
-    this.made(nativeHandle(win));
+    this.handle = nativeHandle(win);
+    this.made(this.handle);
   }
 
   // A page wants the hold at this place, or none any more.
@@ -49,7 +56,7 @@ class Grip {
       if (overlay === this.overlay) this.away();
       return;
     }
-    if (!this.win || this.win.isDestroyed()) this.open();
+    this.prepare();
     this.overlay = overlay;
     this.rect = rect;
     this.win.setBounds(rect);
@@ -77,8 +84,9 @@ class Grip {
     if (this.win && !this.win.isDestroyed() && this.win.isVisible()) this.win.hide();
   }
   close() {
+    this.away();
     if (this.win && !this.win.isDestroyed()) this.win.destroy();
-    this.win = null;
+    this.win = this.handle = null;
   }
 }
 

@@ -116,6 +116,7 @@ const dockPets = desk && new DockPets({ desk, overlays, mouse, grip, settings: (
 // Everything the helper has to know, whenever it starts or something changes.
 function tellHelper() {
   if (IS_WIN) mouse.helper.send('OVERLAY_HWNDS ' + overlays.handles().join(','));
+  if (IS_WIN && grip.handle) mouse.helper.send('GRIP_HWND ' + grip.handle);
   mouse.helper.send(settings.enabled || onDock() ? 'OVERLAY_ACTIVE' : 'OVERLAY_PAUSED');
   settleArrow(true);
 }

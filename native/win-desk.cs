@@ -7,7 +7,7 @@
 //   {"t":"windows","list":[[id,x,y,w,h,solid],..]}   from front to back; solid = something a pet can stand on
 //   {"t":"track","id":1,"at":[..]}   {"t":"lost","id":1}
 //   {"t":"sound","level":0.31}
-// From the app: TRACK <id> | UNTRACK | QUIT
+// From the app: TRACK <id> <id> .. | UNTRACK | QUIT
 //
 // Which windows count is the filter of pet-cursor-win (src/win32/desktop.rs), and what full screen means is puwpet's
 // (src/fullscreen.rs); both are under the MIT License.
@@ -65,6 +65,7 @@ namespace MeowCursorHook
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
         [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hwnd, int index);
         [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
         [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
         [DllImport("user32.dll")] private static extern bool GetLayeredWindowAttributes(IntPtr hwnd, out uint key, out byte alpha, out uint flags);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, StringBuilder name, int max);
@@ -404,30 +405,50 @@ namespace MeowCursorHook
             }
         }
 
-        // ---------------------------------------------------------------- the window a pet stands on
-        private static long _tracked;
+        // ---------------------------------------------------------------- the windows that pets stand on
+        private static volatile long[] _tracked = new long[0];
         private static readonly AutoResetEvent _trackSignal = new AutoResetEvent(false);
+
+        private static void Track(string ids)
+        {
+            List<long> list = new List<long>();
+            foreach (string word in ids.Split(' '))
+            {
+                long id;
+                if (long.TryParse(word, out id) && id != 0) list.Add(id);
+            }
+            lock (_out) foreach (long id in list) _last.Remove("track" + id); // told anew, even if nothing has moved
+            _tracked = list.ToArray();
+            _trackSignal.Set();
+        }
 
         private static void TrackLoop()
         {
+            Dictionary<long, string> was = new Dictionary<long, string>();
+            long quiet = 0;
             while (true)
             {
-                long id = Interlocked.Read(ref _tracked);
-                if (id == 0)
+                long[] ids = _tracked;
+                if (ids.Length == 0)
                 {
+                    was.Clear();
                     _trackSignal.WaitOne();
                     continue;
                 }
-                IntPtr hwnd = new IntPtr(id);
-                RECT r;
-                if (!IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd) || !Frame(hwnd, out r))
+                bool moved = false;
+                foreach (long id in ids)
                 {
-                    Interlocked.CompareExchange(ref _tracked, 0, id);
-                    Say("track", "{\"t\":\"lost\",\"id\":" + id + "}");
-                    continue;
+                    IntPtr hwnd = new IntPtr(id);
+                    RECT r;
+                    string before, say = "{\"t\":\"lost\",\"id\":" + id + "}";
+                    if (IsWindow(hwnd) && IsWindowVisible(hwnd) && !IsIconic(hwnd) && Frame(hwnd, out r)) say = "{\"t\":\"track\",\"id\":" + id + ",\"at\":" + Place(r) + "}";
+                    if (!was.TryGetValue(id, out before) || before != say) moved = true;
+                    was[id] = say;
+                    Say("track" + id, say);
                 }
-                Say("track", "{\"t\":\"track\",\"id\":" + id + ",\"at\":" + Place(r) + "}");
-                Thread.Sleep(15);
+                // As often as the screen shows a new picture while one moves or may begin to, else now and then.
+                quiet = moved || (GetAsyncKeyState(1) & 0x8000) != 0 ? 0 : quiet + 1;
+                _trackSignal.WaitOne(quiet < 40 ? 15 : 90);
             }
         }
 
@@ -488,14 +509,8 @@ namespace MeowCursorHook
                     while ((line = Console.In.ReadLine()) != null && line.Trim() != "QUIT")
                     {
                         string cmd = line.Trim();
-                        long id;
-                        if (cmd == "UNTRACK") Interlocked.Exchange(ref _tracked, 0);
-                        else if (cmd.StartsWith("TRACK ") && long.TryParse(cmd.Substring(6), out id))
-                        {
-                            lock (_out) _last.Remove("track");
-                            Interlocked.Exchange(ref _tracked, id);
-                            _trackSignal.Set();
-                        }
+                        if (cmd == "UNTRACK") Track("");
+                        else if (cmd.StartsWith("TRACK ")) Track(cmd.Substring(6));
                     }
                 }
                 catch { }

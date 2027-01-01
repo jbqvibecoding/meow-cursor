@@ -76,7 +76,14 @@ const DEFAULT_SETTINGS = {
     energy: 'normal', // 'calm' | 'normal' | 'lively'
     touch: true, // one can stroke them, pick them up and throw them
     icons: true, // they play with the icons
-    climb: true // they stand on windows too
+    climb: true, // they stand on windows too
+    friends: true, // they play with each other
+    music: true, // they listen when something plays
+    toys: {
+      ball: 'none', // 'none' | 'yarn' | 'rubber' | 'tennis'
+      bowl: { on: false, at: 0.12, times: ['08:00', '18:00'] }, // at = how far from the left end of the Dock, 0 .. 1
+      bed: { on: false, at: 0.88, from: '22:30', to: '07:00' }
+    }
   },
 
   // General
