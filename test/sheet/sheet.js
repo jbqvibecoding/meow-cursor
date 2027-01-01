@@ -1,5 +1,7 @@
 // Every pet in every pose on one picture, to look at. Each pose comes about the way it does in the app: by what the pointer does.
 // ?pets=dotkin,tabby  only these engines or ids   ?scale=1.5   ?dpr=2   ?dark
+PlushPainter.easy = Infinity; // all of them at their best, however slow this computer is
+
 (async () => {
   const q = new URLSearchParams(location.search), only = (q.get('pets') || '').split(',').filter(Boolean);
   const scale = +(q.get('scale') || 1), dpr = +(q.get('dpr') || 1), dark = q.has('dark');

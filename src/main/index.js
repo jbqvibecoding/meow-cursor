@@ -52,7 +52,8 @@ const autostart = new Autostart({ app });
 if (IS_WIN) app.setAppUserModelId(NAME); // the same as the shortcut in the start menu has
 
 let settings = complete({});
-let settingsWindow = null;
+let settingsWindow = null; // only while it is open: it takes more memory than all the pets
+let settingsPlace = null; // where the user has put it
 let tray = null;
 let isQuitting = false;
 let hotkeys = {}; // which setting -> what is registered for it
@@ -197,7 +198,7 @@ mouse.on('event', (ev) => {
 });
 if (desk) {
   desk.on('change', (kind) => {
-    if (kind === 'allowed' && settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.webContents.send('icons:allowed', desk.allowed);
+    if (kind === 'allowed' && settingsWindow) settingsWindow.webContents.send('icons:allowed', desk.allowed);
     if (kind !== 'screens') return;
     for (const o of overlays.alive()) if (o.full !== isFull(o)) tellFull(o);
     settleArrow(false);
@@ -210,25 +211,23 @@ function createSettingsWindow(view) {
   if (IS_MAC && app.dock) {
     app.dock.show().catch(() => {});
   }
-  if (settingsWindow && !settingsWindow.isDestroyed()) {
+  if (settingsWindow) {
     settingsWindow.show();
     settingsWindow.focus();
     if (view) settingsWindow.webContents.send('settings:view', view);
     return;
   }
 
-  const iconImg = buildWindowIcon();
-
+  const size = { width: 980, height: 650 };
   settingsWindow = new BrowserWindow({
-    width: 980,
-    height: 650,
+    ...size,
+    ...(settingsPlace && canBeReached({ ...settingsPlace, ...size }) ? settingsPlace : { center: true }),
     minWidth: 920,
     minHeight: 600,
     frame: false,
     transparent: true,
     resizable: false,
-    center: true,
-    icon: iconImg,
+    icon: buildWindowIcon(),
     title: 'MeowCursor',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -241,15 +240,19 @@ function createSettingsWindow(view) {
   settingsWindow.loadFile(path.join(__dirname, '..', 'settings', 'index.html'), { query: { version: app.getVersion() } });
   if (view) settingsWindow.webContents.once('did-finish-load', () => settingsWindow.webContents.send('settings:view', view));
 
-  settingsWindow.on('close', (e) => {
-    if (!isQuitting) {
-      e.preventDefault();
-      settingsWindow.hide();
-      if (IS_MAC && app.dock) {
-        app.dock.hide();
-      }
-    }
+  settingsWindow.on('close', () => {
+    const [x, y] = settingsWindow.getPosition();
+    settingsPlace = { x, y };
   });
+  settingsWindow.on('closed', () => {
+    settingsWindow = null;
+    if (IS_MAC && app.dock && !isQuitting) app.dock.hide();
+  });
+}
+// Is the upper edge, by which one moves it, on a screen?
+function canBeReached(r) {
+  const { workArea: a } = screen.getDisplayMatching(r);
+  return r.x + r.width > a.x + 100 && r.x < a.x + a.width - 100 && r.y >= a.y && r.y < a.y + a.height - 40;
 }
 
 // ==================== TRAY & HOTKEYS ====================
@@ -333,11 +336,8 @@ function createTray() {
   tray = new Tray(buildTrayIcon(!settings.enabled));
   if (!IS_MAC) {
     tray.on('click', () => {
-      if (settingsWindow && !settingsWindow.isDestroyed() && settingsWindow.isVisible()) {
-        settingsWindow.focus();
-      } else {
-        createSettingsWindow();
-      }
+      if (settingsWindow) settingsWindow.focus();
+      else createSettingsWindow();
     });
   }
   updateTrayMenu();
@@ -362,9 +362,7 @@ function registerHotkeys() {
 }
 
 function broadcastSettings() {
-  if (settingsWindow && !settingsWindow.isDestroyed()) {
-    settingsWindow.webContents.send('settings:updated', settings);
-  }
+  if (settingsWindow) settingsWindow.webContents.send('settings:updated', settings);
   overlays.send('settings:updated', settings);
   if (grip.win && !grip.win.isDestroyed()) grip.win.webContents.send('settings:updated', settings);
 }
@@ -405,9 +403,7 @@ function quitCleanly() {
   stopHelpers();
   grip.close();
   overlays.destroy();
-  if (settingsWindow && !settingsWindow.isDestroyed()) {
-    settingsWindow.destroy();
-  }
+  if (settingsWindow) settingsWindow.destroy();
   app.quit();
 }
 
@@ -415,13 +411,10 @@ function quitCleanly() {
 ipcMain.handle('settings:get', () => settings);
 ipcMain.handle('settings:update', (_ev, partial) => applySettingsPatch(partial));
 ipcMain.on('window:minimize', () => {
-  if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.minimize();
+  if (settingsWindow) settingsWindow.minimize();
 });
-ipcMain.on('window:hide', () => {
-  if (settingsWindow && !settingsWindow.isDestroyed()) {
-    settingsWindow.hide();
-    if (IS_MAC && app.dock) app.dock.hide();
-  }
+ipcMain.on('window:close', () => {
+  if (settingsWindow) settingsWindow.close();
 });
 ipcMain.on('app:quit', () => quitCleanly());
 ipcMain.on('cursor:restore', () => mouse.helper.send('CURSOR_FORCE_RESTORE'));

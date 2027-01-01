@@ -33,19 +33,82 @@ module.exports = async ({ W, H, real, app, desk, mouse, wait, until, check, sett
     return row;
   };
   for (const w of BrowserWindow.getAllWindows()) if (w.webContents.getURL().includes('desktop.html')) w.destroy(); // not of the app
+  // ONLY=profile: in which functions of the overlay the time goes while five of them are on the Dock.
+  async function profile(seconds) {
+    const { debugger: d } = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('overlay.html')).webContents;
+    d.attach('1.3');
+    await d.sendCommand('Profiler.enable');
+    await d.sendCommand('Profiler.start');
+    await wait(seconds);
+    const { profile: p } = await d.sendCommand('Profiler.stop');
+    d.detach();
+    const took = {}, nodes = new Map(p.nodes.map((n) => [n.id, n])), of = (n) => `${n.callFrame.functionName || '(nameless)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber + 1}`;
+    p.samples.forEach((id, i) => (took[of(nodes.get(id))] = (took[of(nodes.get(id))] || 0) + p.timeDeltas[i] / 1000));
+    for (const [what, ms] of Object.entries(took).sort((a, b) => b[1] - a[1]).slice(0, 28)) console.log(`      ${(ms / seconds / 10).toFixed(2).padStart(6)} %  ${what}`);
+  }
   const PARTS = ['main', 'graphics', 'pages', 'rest', 'helpers'], rows = [];
-  async function measure(title, during = wait, seconds = 6) {
+  async function measure(title, during = wait, seconds = 5) {
     const a = await look();
+    await page('window.asked = {}');
     await during(seconds);
     const b = await look(), t = (b.at - a.at) / 1000, sum = (i, x) => PARTS.reduce((s, k) => s + x[k][i], 0);
     const row = { title, cpu: (100 * (sum(0, b) - sum(0, a))) / t, memory: sum(1, b), pictures: (b.drawn - a.drawn) / t, parts: [...PARTS, 'screen'].map((k) => `${k} ${((100 * (b[k][0] - a[k][0])) / t).toFixed(1)} % ${b[k][1].toFixed(0)} MB`) };
     rows.push(row);
+    const asked = Object.entries(await page('asked')).sort((p, q) => q[1] - p[1]).slice(0, 5);
     console.log(`      ${title.padEnd(44)} ${row.cpu.toFixed(1).padStart(6)} % of a core ${row.memory.toFixed(0).padStart(5)} MB ${row.pictures.toFixed(0).padStart(4)} pictures/s   (${row.parts.join(', ')})`);
+    if (asked.length) console.log(`        pictures were asked for by ${asked.map(([who, n]) => `${who}: ${(n / t).toFixed(0)}/s`).join(', ')}`);
     return row;
   }
 
-  console.log(`      ${os.cpus()[0].model}, ${os.cpus().length} cores; graphics: ${await page(`(() => { const g = document.createElement('canvas').getContext('webgl2'), e = g && g.getExtension('WEBGL_debug_renderer_info'); return g ? g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER) : 'none'; })()`)}`);
-  await page('(() => { const { dock } = overlay, draw = dock.draw; window.drawn = 0; dock.draw = function (ctx) { window.drawn++; return draw.call(this, ctx); }; })()');
+  console.log(`      ${os.cpus()[0].model}, ${os.cpus().length} cores; graphics: ${await page(`(() => { const g = document.createElement('canvas').getContext('webgl2'), e = g && g.getExtension('WEBGL_debug_renderer_info'); return g ? g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER) + (g.getExtension('EXT_disjoint_timer_query_webgl2') ? ', with a clock' : ', without a clock') : 'none'; })()`)}`);
+  // Counts the pictures, and who wanted them so soon.
+  await page(`(() => {
+    const { layers, dock } = overlay, ask = (who, patience) => patience < 0.1 && (asked[who] = (asked[who] || 0) + 1);
+    window.drawn = 0;
+    window.asked = {};
+    for (const { thing } of layers) {
+      const draw = thing.draw;
+      thing.draw = function (ctx) {
+        window.drawn++;
+        if (this !== dock) ask('the pointer', this.patience());
+        else {
+          for (const r of dock.residents) ask(r.spec.id + ' (' + [r.mode, r.mind.doing, r.pet && r.pet.act, r.to === r.led ? '' : 'led', r.alpha < 0.98 ? 'faint' : ''].filter(Boolean).join(' ') + ')', r.patience());
+          for (const p of dock.parts) if (p.patience) ask(p.constructor.name, p.patience());
+          for (const e of new Set(dock.effects.all.map((o) => o.kind))) ask('effect ' + e, 0);
+        }
+        return draw.call(this, ctx);
+      };
+    }
+  })()`);
+  // How long one picture takes, the work of the graphics card included.
+  await settings({ enabled: false, dock: { enabled: false } });
+  await wait(1);
+  console.log('      one picture takes: ' + (await page(`(async () => {
+    const list = [];
+    for (const id of ${JSON.stringify(FIVE)}) {
+      const spec = Pets.find(id);
+      await Pets.load(Pets.engineOf(spec));
+      for (const dpr of [1, 2]) {
+        const pet = Pets.make(spec, { x: 0, y: 0, scale: 1, dpr, style: {} }), times = [];
+        for (let i = 0; i < 6; i++) {
+          const t = performance.now();
+          for (let n = 0; n < 4; n++) pet.step(0.016), pet.repaint();
+          if (pet.canvas) pet.canvas.getContext('2d').getImageData(0, 0, 1, 1);
+          times.push((performance.now() - t) / 4);
+        }
+        list.push(id + ' ' + dpr + 'x ' + times.sort((a, b) => a - b)[2].toFixed(1) + ' ms');
+        pet.free();
+      }
+    }
+    return list.join(', ');
+  })()`)));
+  if (process.env.ONLY === 'pictures') return;
+  if (process.env.ONLY === 'profile') {
+    if (!real) desk([{ at: [0, 0, W, H], work: [0, 25, W, H - 95], bar: [200, H - 66, W - 400, 62], edge: 'bottom', autohide: false, icons: [], exact: true, full: false }], []);
+    await settings({ dock: { enabled: true, pets: (process.env.PETS || FIVE.join()).split(',').map((id) => ({ id, presetId: null, wears: null })) } });
+    await wait(6);
+    return profile(6);
+  }
   const card = (id) => ({ id, presetId: null, wears: null }), pets = () => page('overlay.dock.residents.map((r) => ({ there: !!r.pet, mode: r.mode, asleep: r.asleep }))');
   const n = 14, wide = n * 54 + 16, left = Math.round((W - wide) / 2);
   const screens = (full) => [{ at: [0, 0, W, H], work: [0, 25, W, H - 95], bar: [left, H - 66, wide, 62], edge: 'bottom', autohide: false, icons: Array.from({ length: n }, (_, i) => [left + 8 + i * 54, H - 60, 50, 50]), exact: true, full }];
@@ -53,7 +116,7 @@ module.exports = async ({ W, H, real, app, desk, mouse, wait, until, check, sett
   const live = async (ids) => {
     await settings({ enabled: false, dock: { pets: ids.map(card) } });
     await until(async () => (await pets()).length === ids.length && (await pets()).every((p) => p.there && p.mode === 'floor'), 40, 'the pets to come');
-    await wait(4);
+    await wait(2);
   };
 
   if (MINUTES) {
@@ -86,25 +149,23 @@ module.exports = async ({ W, H, real, app, desk, mouse, wait, until, check, sett
   await settings({ enabled: false, dock: { enabled: true } });
   for (const many of [1, 3, 5]) {
     await live(FIVE.slice(0, many));
-    await measure(`${many} on the ${process.platform === 'darwin' ? 'Dock' : 'taskbar'}`, wait, 10);
+    await measure(`${many} on the ${process.platform === 'darwin' ? 'Dock' : 'taskbar'}`, wait, 7);
   }
   const lieDown = "overlay.dock.residents.forEach((r) => r.mode === 'floor' && !r.asleep && r.mind.doing !== 'nap' && r.mind.begin(r.mind.nap(600), 'nap')); 0";
   await until(async () => (await page(lieDown), await pets()).every((p) => p.asleep), 40, 'everybody to fall asleep');
   await wait(2);
   const asleep = await measure('the same five asleep');
-  let game = null;
-  if (real) {
-    game = new BrowserWindow({ fullscreen: true, frame: false, backgroundColor: '#203040' });
-    await game.loadURL('data:text/html,<body style="background:%23203040">');
-  } else desk(screens(true));
-  await wait(4);
+  const film = real ? require('../hand').film() : desk(screens(true));
+  await until(async () => !(await page('overlay.layers.some((l) => l.on)')), 20, 'them to hide');
+  await wait(1);
   const hidden = await measure('hidden, something fills the screen');
-  if (game) game.destroy();
+  if (film) film.stop();
   stop();
 
-  check(asleep.pictures < 24, `while they sleep there are ${asleep.pictures.toFixed(0)} pictures a second`);
+  check(asleep.pictures < 20, `while they sleep there are ${asleep.pictures.toFixed(0)} pictures a second`);
   check(hidden.pictures < 6, `while they are hidden there are ${hidden.pictures.toFixed(0)}`);
   console.log('      ' + JSON.stringify(rows.map(({ title, cpu, memory, pictures }) => [title, +cpu.toFixed(1), Math.round(memory), Math.round(pictures)])));
 };
 module.exports.seconds = MINUTES ? MINUTES * 60 + 90 : 170;
+module.exports.unwatched = true; // looking costs more than what is looked at
 module.exports.settings = { animalId: 'puwpet:orange', dock: { pets: [] } };

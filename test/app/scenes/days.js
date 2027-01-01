@@ -1,5 +1,6 @@
-// What a day brings: a reminder, an hour of quiet, everything out of sight and back, snow, and fireworks at midnight.
-const { Menu, powerMonitor, globalShortcut } = require('electron');
+// What a day brings: a reminder, an hour of quiet, everything out of sight and back, the settings closed and opened, snow, and
+// fireworks at midnight.
+const { BrowserWindow, Menu, powerMonitor, globalShortcut } = require('electron');
 
 module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, in: page }) => {
   const n = 14, wide = n * 54 + 16, left = Math.round((W - wide) / 2), bar = [left, H - 66, wide, 62];
@@ -13,7 +14,7 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, in: page 
     if (item) item.click();
   };
   // How much of the overlay there is to see.
-  const ink = () => page(`(() => { const c = document.getElementById('overlayCanvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 30) n++; return n; })()`);
+  const ink = () => page(`(() => { const d = seen().data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 30) n++; return n; })()`);
 
   await clock(2026, 11, 22, 16);
   desk([{ at: [0, 0, W, H], work: [0, 25, W, H - 25 - 70], bar, edge: 'bottom', autohide: false, icons, exact: true, full: false }], []);
@@ -39,6 +40,15 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, in: page 
   choose('全部显示');
   await until(async () => (await ink()) > 3000, 4, 'everything to be back');
   check((await ink()) > 3000, 'and everything is back');
+
+  const panel = () => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('settings/'));
+  panel().setPosition(60, 30);
+  await wait(0.3);
+  await panel().webContents.executeJavaScript("setTimeout(() => document.getElementById('btnClose').click(), 50); 0"); // (a page that is gone does not answer)
+  await until(() => !panel(), 5, 'the settings to be gone, not only out of sight');
+  choose('打开 MeowCursor 面板');
+  await until(() => panel() && panel().isVisible(), 5, 'the settings to come back');
+  check(panel() && panel().getPosition().join() === '60,30', `the settings are where they were: ${panel() && panel().getPosition()}`);
 
   // An afternoon of snow in a second, then the last minute of the year.
   await page(`(() => {

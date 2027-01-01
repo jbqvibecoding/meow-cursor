@@ -16,14 +16,13 @@
       user-select: none;
     }
     canvas {
-      display: block;
-      width: 100vw;
-      height: 100vh;
+      position: absolute;
+      left: 0;
+      top: 0;
     }
   </style>
 </head>
 <body>
-  <canvas id="overlayCanvas"></canvas>
   <script src="../shared/config.js"></script>
   <script src="../shared/pets.js"></script>
   <script src="../shared/interactions.js"></script>
@@ -52,6 +51,7 @@
   <script src="../shared/almanac.js"></script>
   <script src="../dock/season.js"></script>
   <script src="./pointerPet.js"></script>
+  <script src="./layer.js"></script>
   <script src="./overlay.js"></script>
 </body>
 </html>

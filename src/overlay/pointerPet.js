@@ -24,6 +24,7 @@
 
   // Pointers of the system that say something ours cannot: they stay as they are, and nothing of ours covers them.
   const THEIRS = new Set(['resize', 'cross', 'custom']);
+  const ASIDE = 14; // pixels: so far from a text it steps back
 
   class PointerPet {
     // display = { x, y, width, height } of this page's screen in the coordinates of all screens; loud = this page may
@@ -194,7 +195,7 @@
     patience() {
       if (this.moved || this.prop.clickPulse > 0 || this.prop.propWiggle > 0.02) return 0;
       if (!this.pet) return 0.03;
-      return this.pet.act === 'sleep' ? 0.1 : this.pet.calm ? 0.05 : 0;
+      return this.pet.patience();
     }
 
     // Where it draws, in this page's pixels.
@@ -202,10 +203,10 @@
       const s = this.settings, pad = 70 * (s.pointerSize || 1), x = this.at.x - this.display.x, y = this.at.y - this.display.y;
       let l = x - pad, t = y - pad, r = x + pad, b = y + pad;
       if (this.pet) {
-        const a = this.pet.bounds(this.pet.x - this.display.x, this.pet.y - this.display.y);
-        l = Math.min(l, a.left);
+        const a = this.pet.bounds(this.pet.x - this.display.x, this.pet.y - this.display.y), aside = this.kind === 'ibeam' ? ASIDE : 0;
+        l = Math.min(l, a.left - aside);
         t = Math.min(t, a.top);
-        r = Math.max(r, a.right);
+        r = Math.max(r, a.right + aside);
         b = Math.max(b, a.bottom);
       }
       return { left: l, top: t, right: r, bottom: b };
@@ -258,7 +259,7 @@
       };
       const body = () => {
         if (!pet) return;
-        const aside = overText ? -pet.facing * 14 : 0, alpha = (1 - 0.82 * this.faded) * (1 - 0.94 * this.gone);
+        const aside = overText ? -pet.facing * ASIDE : 0, alpha = (1 - 0.82 * this.faded) * (1 - 0.94 * this.gone);
         pet.draw(ctx, pet.x - d.x + aside, pet.y - d.y, alpha < 0.99 ? { alpha } : undefined);
       };
       const order = s.alwaysInFront ? [body, between, marker] : [marker, between, body];

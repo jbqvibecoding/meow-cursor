@@ -1573,7 +1573,7 @@
     });
 
     $('btnMinimize').addEventListener('click', () => window.meowAPI && window.meowAPI.minimizeWindow());
-    $('btnClose').addEventListener('click', () => window.meowAPI && window.meowAPI.hideWindow());
+    $('btnClose').addEventListener('click', () => window.meowAPI && window.meowAPI.closeWindow());
     $('btnQuit').addEventListener('click', () => window.meowAPI && window.meowAPI.quitApp());
     $('btnRestoreCursor').addEventListener('click', () => {
       if (window.meowAPI) window.meowAPI.restoreCursor();

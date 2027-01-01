@@ -1,4 +1,7 @@
-// The app as it is, with the real helpers on the real desktop of this computer: do they start, and what does it look like?
+// The app as it is, with the real helpers on the real desktop of this computer: do they start, what does it look like, and do
+// they make way for something that fills the screen?
+const { film } = require('../hand');
+
 module.exports = async ({ W, H, shot, wait, until, check, in: page }) => {
   await until(() => page('!!(overlay.pointerPet && overlay.pointerPet.pet)'), 20, 'the pet');
   const p = await page('({ x: overlay.pointerPet.at.x, y: overlay.pointerPet.at.y, kind: overlay.pointerPet.kind })');
@@ -11,6 +14,13 @@ module.exports = async ({ W, H, shot, wait, until, check, in: page }) => {
   console.log('      ' + JSON.stringify(world));
   check(world.floors[0].kind === 'bar' && now.some((r) => r.floor === 'bar'), `they live on the ${process.platform === 'darwin' ? 'Dock' : 'taskbar'} at ${world.floors[0].x0}-${world.floors[0].x1}, ${world.floors[0].y}, with ${world.icons} icons`);
   await shot('desktop');
+
+  const there = () => page('overlay.layers.some((l) => l.on)');
+  const { stop } = film(), from = Date.now();
+  if (await until(async () => !(await there()), 20, 'them to hide from a film that fills the screen')) check(true, `a film fills the screen: they have gone after ${((Date.now() - from) / 1000).toFixed(1)} s, its start included`);
+  stop();
+  if (await until(there, 10, 'them to come back after the film')) check(true, 'it is over: they are back');
+  await wait(1);
 };
 module.exports.settings = {
   animalId: 'puwpet:orange',

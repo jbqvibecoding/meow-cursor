@@ -88,14 +88,14 @@
         this.energy = Math.max(0, this.energy - (dt / 420) * (Math.abs(b.speed || 0) > 20 ? 2.2 : 1) * (this.lazy ? 1.7 : 1));
       }
     }
-    // First it only breathes, then come the Z's, and when it sleeps deeply a bubble grows at its nose.
+    // First it only breathes, then come the Z's, and when it sleeps deeply a bubble grows at its nose and there are fewer Z's.
     dream(dt) {
       const b = this.body, w = this.world;
       this.sleeping += dt;
       this.energy = Math.min(1, this.energy + dt / 100);
       this.nextZ -= dt;
       if (this.sleeping > 3 && this.nextZ <= 0) {
-        this.nextZ = 1.5;
+        this.nextZ = this.sleeping < 22 ? 1.5 : 5;
         const h = b.headAt();
         if (!b.pet.ownDreams) w.effects.add('z', h.x + b.facing * h.r * 0.5, h.y - h.r * 0.9, { side: b.facing, size: w.scale });
       }

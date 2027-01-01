@@ -7,7 +7,7 @@ exports.look = (page) => {
   // What can be seen on the overlay: how much, in solid pixels, and where.
   const ink = () =>
     page(`(() => {
-      const c = document.getElementById('overlayCanvas'), w = c.width, d = c.getContext('2d').getImageData(0, 0, w, c.height).data;
+      const { width: w, data: d } = seen();
       let sum = 0, l = 1e9, t = 1e9, r = -1, b = -1;
       for (let i = 3, n = 0; i < d.length; i += 4, n++) if (d[i]) {
         const x = n % w, y = (n / w) | 0;

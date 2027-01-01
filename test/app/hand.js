@@ -1,3 +1,12 @@
+// What a user does on the real desktop of this computer.
+
+// Starts a film that fills the screen. stop() ends it.
+exports.film = () => {
+  const p = require('child_process').spawn(process.execPath, [require('path').join(__dirname, 'film.js')], { stdio: ['pipe', 'pipe', 'ignore'] });
+  p.stdout.resume();
+  return { stop: () => p.kill() };
+};
+
 // A hand on the real mouse of this computer, for the scenes that use the real desktop. A movement is given to the system as
 // a list of steps: [x, y, what, seconds to wait afterwards], x and y in its own pixels, what = '' | 'down' | 'up' (the left
 // button) | 'down1' | 'up1' (the right one).

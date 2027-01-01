@@ -71,27 +71,37 @@ setTimeout(() => {
   problems.push('it took too long');
   finish();
 }, (scene.seconds || 75) * 1000);
-// (In the page.) The overlay wipes only what it has drawn on. When it asks for the places of the next picture the last one is
-// wiped, so nothing may be left: whatever is there stays on the screen of the user.
-function watchWiping() {
-  const { dock, pointerPet } = window.overlay, canvas = document.getElementById('overlayCanvas'), ctx = canvas.getContext('2d'), ask = dock.bounds;
-  let next = 0;
-  window.leftovers = [];
-  dock.bounds = function () {
-    if (performance.now() > next && window.leftovers.length < 5) {
-      next = performance.now() + 600;
-      const w = canvas.width, d = ctx.getImageData(0, 0, w, canvas.height).data, box = [1e9, 1e9, -1, -1];
-      for (let i = 3, n = 0; i < d.length; i += 4, n++) if (d[i]) {
-        const x = n % w, y = (n / w) | 0;
-        box[0] = Math.min(box[0], x), box[1] = Math.min(box[1], y), box[2] = Math.max(box[2], x), box[3] = Math.max(box[3], y);
-      }
-      if (box[2] >= 0) {
-        window.leftovers.push(`${box} beside ${dock.residents.map((r) => `${r.spec.id} ${r.mode} ${r.x | 0},${r.y | 0}`).concat(pointerPet.pet ? `the pointer ${pointerPet.at.x | 0},${pointerPet.at.y | 0}` : []).join('; ')}`);
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-      }
-    }
-    return ask.call(this);
+// (In the page.) seen() = everything that is on the overlay, as one picture as large as the screen.
+// A layer wipes only what it has drawn on. When it asks for the places of the next picture the last one is wiped, so nothing
+// may be left: whatever is there stays on the screen of the user.
+function watchLayers() {
+  const { dock, pointerPet, layers } = window.overlay, sheet = new OffscreenCanvas(layers[0].W, layers[0].H).getContext('2d', { willReadFrequently: true });
+  window.seen = () => {
+    sheet.clearRect(0, 0, layers[0].W, layers[0].H);
+    for (const { on, canvas, x, y } of layers) if (on) sheet.drawImage(canvas, x, y);
+    return sheet.getImageData(0, 0, layers[0].W, layers[0].H);
   };
+  window.leftovers = [];
+  for (const layer of layers) {
+    const { thing, canvas } = layer, ask = thing.bounds;
+    let next = 0;
+    thing.bounds = function () {
+      if (layer.on && performance.now() > next && window.leftovers.length < 5) {
+        next = performance.now() + 600;
+        const w = canvas.width, d = layer.ctx.getImageData(0, 0, w, canvas.height).data, box = [1e9, 1e9, -1, -1];
+        for (let i = 3, n = 0; i < d.length; i += 4, n++) if (d[i]) {
+          const x = layer.x + (n % w), y = layer.y + ((n / w) | 0);
+          box[0] = Math.min(box[0], x), box[1] = Math.min(box[1], y), box[2] = Math.max(box[2], x), box[3] = Math.max(box[3], y);
+        }
+        if (box[2] >= 0) {
+          window.leftovers.push(`${box} beside ${dock.residents.map((r) => `${r.spec.id} ${r.mode} ${r.x | 0},${r.y | 0}`).concat(pointerPet.pet ? `the pointer ${pointerPet.at.x | 0},${pointerPet.at.y | 0}` : []).join('; ')}`);
+          layer.ctx.setTransform(1, 0, 0, 1, 0, 0);
+          layer.ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+      return ask.call(this);
+    };
+  }
 }
 const pages = (part) => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.webContents.getURL().includes(part));
 app.on('web-contents-created', (_e, c) => {
@@ -177,12 +187,12 @@ app.whenReady().then(async () => {
   const painter = real ? null : new BrowserWindow({ show: false });
   if (!real) {
     await painter.loadFile(path.join(__dirname, 'desktop.html'));
-    await api.in(`(${watchWiping})()`);
+    if (!scene.unwatched) await api.in(`(${watchLayers})()`);
   }
 
   try {
     await scene(api);
-    if (!real) problems.push(...(await api.in('leftovers')).map((l) => `drawn and never wiped: ${l}`));
+    if (!real && !scene.unwatched) problems.push(...(await api.in('leftovers')).map((l) => `drawn and never wiped: ${l}`));
   } catch (e) {
     problems.push(String(e.stack || e));
   }

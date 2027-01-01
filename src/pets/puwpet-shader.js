@@ -679,11 +679,17 @@ void main() {
 }`;
 
   const NUMBERS = 166; // texels the shader reads
+  const FINE = 3; // about so many samples a pixel takes with smooth edges
 
   // One drawing surface for all plush pets of a page. draw() gives a canvas and where in it the picture is.
+  // Where the graphics card is slow, or the processor does its work because there is none, a pixel gets one sample only, and
+  // the picture may be drawn smaller than it is shown: manner() says how.
   class PlushPainter {
     constructor(makeCanvas) {
       this.canvas = makeCanvas();
+      this.pace = 0; // milliseconds a sample takes, as far as we know
+      this.simple = false;
+      this.waiting = []; // what the clock has been asked
       const gl = this.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' });
       this.gl = gl;
       this.ready = false;
@@ -701,6 +707,10 @@ void main() {
       const gl = this.gl;
       // Compiling takes a moment on some computers. With this extension the page goes on meanwhile.
       this.later = gl.getExtension('KHR_parallel_shader_compile');
+      this.clock = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+      this.waiting = [];
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      this.threads = /swiftshader|llvmpipe|basic render/i.test(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '') ? 2 : 1; // then it keeps several cores busy
       const make = (type, text) => {
         const s = gl.createShader(type);
         gl.shaderSource(s, text);
@@ -751,10 +761,30 @@ void main() {
       return true;
     }
 
+    // How to draw a picture of so many pixels: simple = one sample each, size = drawn that much smaller, work = the
+    // milliseconds it will take.
+    manner(pixels) {
+      const full = pixels * FINE * this.pace, { easy } = PlushPainter;
+      if (full > easy * 1.25 || full < easy * 0.8) this.simple = full > easy;
+      if (!this.simple) return { simple: false, size: 1, work: full * this.threads };
+      const size = Math.min(1, Math.max(0.7, Math.sqrt(easy / (full / FINE))));
+      return { simple: true, size, work: (full / FINE) * size * size * this.threads };
+    }
+    listen() {
+      const gl = this.gl;
+      while (this.waiting.length && gl.getQueryParameter(this.waiting[0].query, gl.QUERY_RESULT_AVAILABLE)) {
+        const { query, samples } = this.waiting.shift();
+        const pace = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6 / samples;
+        gl.deleteQuery(query);
+        if (!gl.getParameter(this.clock.GPU_DISJOINT_EXT)) this.pace += (pace - this.pace) * (this.pace ? 0.15 : 1);
+      }
+    }
+
     // numbers = Float32Array with the skeleton. Returns null while the shader is not there yet.
-    draw(numbers, w, h) {
+    draw(numbers, w, h, simple) {
       if (!this.check()) return null;
       const gl = this.gl;
+      if (this.clock) this.listen();
       if (this.canvas.width < w || this.canvas.height < h) {
         this.canvas.width = Math.max(this.canvas.width, w);
         this.canvas.height = Math.max(this.canvas.height, h);
@@ -770,8 +800,9 @@ void main() {
       gl.bindTexture(gl.TEXTURE_2D, this.bones);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NUMBERS, 1, gl.RGBA, gl.FLOAT, numbers);
       gl.clearColor(0, 0, 0, 0);
-      const fast = numbers[156 * 4 + 3] > 0.5;
-      if (fast) {
+      const query = this.clock && this.waiting.length < 3 ? gl.createQuery() : null;
+      if (query) gl.beginQuery(this.clock.TIME_ELAPSED_EXT, query);
+      if (simple) {
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, this.first);
         one(0, null);
@@ -790,9 +821,15 @@ void main() {
         gl.bindTexture(gl.TEXTURE_2D, this.first);
         one(2, null);
       }
+      if (query) {
+        gl.endQuery(this.clock.TIME_ELAPSED_EXT);
+        this.waiting.push({ query, samples: w * h * (simple ? 1 : FINE) });
+      }
       return { canvas: this.canvas, x: 0, y: this.canvas.height - h, w, h };
     }
   }
+
+  PlushPainter.easy = 4; // milliseconds of the graphics card for one picture that nobody minds
 
   globalScope.PlushPainter = PlushPainter;
   globalScope.PLUSH_SHADER = { VERTEX, FRAGMENT, NUMBERS };

@@ -95,7 +95,8 @@ async function isAlive(name) {
   if (!(await until(async () => (await pages()).some((p) => p.url.includes('overlay.html')), 90, `${name} to start`))) return false;
   console.log(`      ${name}: there after ${((Date.now() - begun) / 1000).toFixed(1)} s`);
   const engines = process.platform === 'linux' ? ['clay', 'dotkin'] : ['clay', 'dotkin', 'puwpet', 'schnauzer'];
-  const ready = await until(() => ask('overlay.html', `!!overlay.pointerPet.pet && ${JSON.stringify(engines)}.every((e) => Pets.ENGINES[e].ready)`), 30, `these engines: ${engines.join(', ')}`);
+  const patience = /Intel/.test(name) ? 120 : 30; // on Apple chips everything of it is translated first
+  const ready = await until(() => ask('overlay.html', `!!overlay.pointerPet.pet && ${JSON.stringify(engines)}.every((e) => Pets.ENGINES[e].ready)`), patience, `these engines: ${engines.join(', ')}`);
   if (ready) check(true, `${name}: the pet on the pointer is there, and these engines: ${engines.join(', ')}`);
   if (process.platform === 'linux') return true;
   const landed = `overlay.dock.residents.length === ${PETS.length} && overlay.dock.residents.every((r) => r.pet && r.mode === 'floor')`;

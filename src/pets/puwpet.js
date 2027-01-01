@@ -11,14 +11,15 @@
   ];
   const BLISS = 17, NUMBERS = 166 * 4, SHADOW = 105 * 4 + 3;
 
-  const numbers = (at) => new Float32Array(wasm.memory.buffer, at, NUMBERS);
-  function paintInto(pet, at, w, h, shadow) {
-    const n = numbers(at);
-    if (!shadow) n[SHADOW] = -1e6; // "the shadow does not reach further back than this"
-    const from = painter.draw(n, w, h);
+  // A picture of it with u pixels for each unit. skeleton(w, h, u) = where the engine has put its numbers
+  function paintInto(pet, skeleton, u, shadow, manner) {
+    const w = Math.ceil(W * u), h = Math.ceil(H * u), { simple, size } = manner, sw = Math.ceil(w * size), sh = Math.ceil(h * size);
+    const numbers = new Float32Array(wasm.memory.buffer, skeleton(sw, sh, u * size), NUMBERS);
+    if (!shadow) numbers[SHADOW] = -1e6; // "the shadow does not reach further back than this"
+    const from = painter.draw(numbers, sw, sh, simple);
     if (!from) return null;
-    pet.sheet(w, h).drawImage(from.canvas, from.x, from.y, w, h, 0, 0, w, h);
-    return pet.canvas;
+    pet.sheet(w, h).drawImage(from.canvas, from.x, from.y, sw, sh, 0, 0, w, h);
+    return { canvas: pet.canvas, w, h, ox: w / 2, oy: h / 2 + feet * u };
   }
 
   class PlushPet extends Pets.Pet {
@@ -72,13 +73,9 @@
       return ACTS[this.raw];
     }
     paint() {
-      const u = UNIT * this.scale * this.dpr, w = Math.ceil(W * u), h = Math.ceil(H * u);
-      const at = wasm.picture(this.me, w, h, u, this.style.presetId === 'flat' ? 1 : 0);
-      const canvas = paintInto(this, at, w, h, this.shadow);
-      return canvas && { canvas, w, h, ox: w / 2, oy: h / 2 + feet * u };
-    }
-    rate() {
-      return this.act === 'petted' ? 30 : super.rate();
+      const u = UNIT * this.scale * this.dpr, manner = painter.manner(W * u * H * u);
+      this.work = manner.work;
+      return paintInto(this, (w, h, k) => wasm.picture(this.me, w, h, k, this.style.presetId === 'flat' ? 1 : 0), u, this.shadow, manner);
     }
     tall() {
       return 72 * UNIT * this.scale;
@@ -153,11 +150,9 @@
     },
     make: (s, options) => new PlushPet(s, options),
     portrait(s, options) {
-      const u = (options.dpr || 1) * (options.scale || 1) * UNIT, w = Math.ceil(W * u), h = Math.ceil(H * u);
-      const at = wasm.pose_picture(s.number, 3, 2, -2.52, w, h, u, options.style && options.style.presetId === 'flat' ? 1 : 0);
-      const holder = { sheet: Pets.Pet.prototype.sheet };
-      const canvas = paintInto(holder, at, w, h, true);
-      return canvas && { canvas, w, h, ox: w / 2, oy: h / 2 + feet * u };
+      const u = (options.dpr || 1) * (options.scale || 1) * UNIT, { simple } = painter.manner(W * u * H * u);
+      const skeleton = (w, h, k) => wasm.pose_picture(s.number, 3, 2, -2.52, w, h, k, options.style && options.style.presetId === 'flat' ? 1 : 0);
+      return paintInto({ sheet: Pets.Pet.prototype.sheet }, skeleton, u, true, { simple, size: 1 });
     }
   });
 })(typeof window !== 'undefined' ? window : globalThis);

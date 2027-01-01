@@ -1,9 +1,6 @@
 // One transparent, click-through page per screen. Everything the app shows on the desktop is drawn here: the pets on the
 // Dock, and the one that follows the mouse in front of them.
 (function () {
-  const canvas = document.getElementById('overlayCanvas');
-  const ctx = canvas.getContext('2d');
-
   const params = new URLSearchParams(window.location.search);
   const display = {
     x: Number(params.get('x') || 0),
@@ -12,25 +9,26 @@
     height: Number(params.get('h') || window.innerHeight),
     isPrimary: params.get('primary') === '1'
   };
-  const { Pets, PointerPet, DockWorld, MeowConfig, MeowRenderer, meowAPI } = window;
+  const { Pets, PointerPet, DockWorld, Layer, MeowConfig, MeowRenderer, meowAPI } = window;
   Pets.load('clay'); // its props are on every pointer
 
   const pointerPet = new PointerPet(display, display.isPrimary);
   const dock = new DockWorld(display, { tell: (what, more) => meowAPI && meowAPI.tellDock(what, more) });
   let settings = null;
 
-  // Only what was drawn on is wiped again: a whole 4K screen in every frame would be most of the work.
-  let dirty = [], wipeAll = false;
+  // Each of the two has a canvas of its own and a new picture when it needs one. patience = seconds until that is worth it:
+  // 0 is with every refresh of the screen, which is meant for the pointer. On the Dock 60 a second are enough on any screen.
+  const parts = [
+    { layer: new Layer(dock), shown: 0, there: () => true, patience: () => Math.max(1 / 62, dock.patience()), pets: () => dock.pets() },
+    { layer: new Layer(pointerPet), shown: 0, there: () => !pointerPet.hidden() && pointerPet.near(), patience: () => pointerPet.patience(), pets: () => (pointerPet.pet ? [pointerPet.pet] : []) }
+  ];
+  for (const { layer } of parts) document.body.appendChild(layer.canvas);
 
-  function resizeCanvas() {
+  function resize() {
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round(Math.max(1, window.innerWidth) * dpr);
-    canvas.height = Math.round(Math.max(1, window.innerHeight) * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const { layer } of parts) layer.page(Math.max(1, window.innerWidth), Math.max(1, window.innerHeight), dpr);
     if (pointerPet.pet) pointerPet.pet.setDpr(dpr);
     dock.setDpr(dpr);
-    dirty = [];
-    wipeAll = false;
     wake();
   }
 
@@ -43,7 +41,7 @@
 
   // ---- the clock. While something happens there is a picture for every refresh of the screen; while everything sleeps
   // the page does too, and wakes up as soon as the mouse moves.
-  let frame = 0, timer = 0, last = performance.now(), shown = 0, dark = false;
+  let frame = 0, timer = 0, last = performance.now(), fresh = 0, dark = false;
   function wake() {
     if (dark) return;
     if (timer) {
@@ -77,34 +75,33 @@
       dt -= d;
     }
 
-    const visible = !pointerPet.hidden() && pointerPet.near();
-    const patience = Math.min(visible ? pointerPet.patience() : 0.25, dock.patience());
-    shown += long;
-    if (shown >= patience - 0.004) {
-      Pets.refresh(dock.pets().concat((visible && pointerPet.pet) || []), shown);
-      draw(visible);
-      shown = 0;
+    let patience = 0.25;
+    const due = [];
+    for (const p of parts) {
+      p.shown += long;
+      if (!p.there()) {
+        if (p.layer.on) p.layer.hide();
+        continue;
+      }
+      const wants = p.patience();
+      if (p.shown >= wants - 0.004) due.push(p);
+      patience = Math.min(patience, wants);
+    }
+    fresh += long;
+    if (due.length) {
+      Pets.refresh(due.flatMap((p) => p.pets()), fresh);
+      fresh = 0;
+      for (const p of due) {
+        p.layer.show(p.shown);
+        p.shown = 0;
+      }
     }
     if (patience >= 0.05) timer = setTimeout(wake, patience * 1000 - 8);
     else wake();
   }
 
-  function draw(visible) {
-    const w = window.innerWidth, h = window.innerHeight;
-    if (wipeAll) ctx.clearRect(0, 0, w, h);
-    else for (const r of dirty) ctx.clearRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
-    wipeAll = false;
-    dirty = dock
-      .bounds()
-      .concat(visible ? pointerPet.bounds() : [])
-      .map((b) => [Math.max(0, Math.floor(b.left)), Math.max(0, Math.floor(b.top)), Math.min(w, Math.ceil(b.right)), Math.min(h, Math.ceil(b.bottom))])
-      .filter((r) => r[2] > r[0] && r[3] > r[1]);
-    dock.draw(ctx);
-    if (visible) pointerPet.draw(ctx);
-  }
-
-  resizeCanvas();
-  window.addEventListener('resize', resizeCanvas);
+  resize();
+  window.addEventListener('resize', resize);
   MeowRenderer.onSpriteLoaded(() => {
     for (const p of dock.pets().concat(pointerPet.pet || [])) p.paperAge = Infinity;
     pointerPet.moved = true;
@@ -138,5 +135,5 @@
     applySettings({}); // opened as a plain page, to try something
     dock.hear({ kind: 'screen', screen: window.DeskModel.bareScreen(display) });
   }
-  window.overlay = { pointerPet, dock, display };
+  window.overlay = { pointerPet, dock, display, layers: parts.map((p) => p.layer) };
 })();

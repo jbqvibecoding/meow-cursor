@@ -18,6 +18,7 @@
   // Acts every engine speaks of in the same words:
   //   idle walk run sit loaf stretch groom sleep wake swat drag roll dizzy purr meow type busy play special petted
   const LYING = new Set(['sleep', 'loaf']);
+  const SLOW = new Set(['idle', 'sit', 'sleep', 'loaf', 'wake', 'stretch', 'purr', 'petted']); // nothing quick happens then
   const SOUND_OF = { swat: 'click', roll: 'scroll', dizzy: 'shake', sleep: 'rest', meow: 'volume', special: 'special' };
 
   class Pet {
@@ -43,6 +44,8 @@
       this.paper = null; // the last picture: { canvas, w, h, ox, oy } in device pixels, its feet at ox, oy
       this.paperAge = Infinity;
       this.maxRate = 60;
+      this.unhurried = false; // it only strolls about: half as many pictures will do
+      this.work = 0; // milliseconds the graphics card spends on a picture of it
       this.time = 0;
       this.stroked = 0;
       this.eats = 0;
@@ -148,9 +151,15 @@
     // ---- what it looks like
     // Pictures a second that are worth it just now.
     rate() {
-      if (this.stroked > 0.02 || this.eats > 0.02) return Math.min(30, this.maxRate);
-      if (this.act === 'sleep' && this.actFor > 3) return 10;
-      return this.calm ? 20 : this.maxRate;
+      const few = Math.min(30, this.maxRate);
+      if (this.stroked > 0.02 || this.eats > 0.02) return few;
+      if (this.calm) return this.dozing() ? 10 : 20;
+      return this.unhurried || SLOW.has(this.act) ? few : this.maxRate;
+    }
+    // Seconds until another one is worth it, as long as it stays where it is. 0 = with every refresh of the screen
+    patience() {
+      const rate = this.rate();
+      return rate > 30 ? 0 : 1 / rate;
     }
     // How overdue a new picture is: from 1 on it should get one.
     due() {
@@ -298,7 +307,7 @@
         if (purse <= 0 && p.paper) break;
         const t = performance.now();
         p.repaint();
-        purse -= performance.now() - t;
+        purse -= performance.now() - t + p.work;
       }
       return waiting.length;
     },

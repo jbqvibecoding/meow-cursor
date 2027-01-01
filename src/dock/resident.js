@@ -321,6 +321,7 @@
       this.squashV += (-620 * this.squash - 21 * this.squashV) * dt;
       this.squash = clamp(this.squash + this.squashV * dt, -0.3, 0.5);
       this.sway += (this.swayTo - this.sway) * (1 - Math.exp(-dt / 0.09));
+      p.unhurried = this.mode === 'floor' && Math.abs(this.speed || 0) < 90 * this.world.scale;
       const grounded = this.mode === 'floor' && !this.inside;
       if (p.shadow !== grounded) {
         p.shadow = grounded;
@@ -412,7 +413,7 @@
       if (!this.pet || this.alpha < 0.01) return 0.25;
       const still = this.mode === 'floor' && !this.nod && Math.abs(this.rise + this.perch) + Math.abs(this.slide) < 0.2 && Math.abs(this.squash) < 0.004 && Math.abs(this.squashV) < 0.05 && Math.abs(this.speed || 0) < 1 && Math.abs(this.sway - this.swayTo) < 0.3 && !this.swayTo;
       if (!still || this.alpha < 0.98 || this.to !== this.led) return 0;
-      return this.pet.act === 'sleep' ? 0.1 : this.pet.calm ? 0.05 : 0;
+      return this.pet.patience();
     }
     bounds() {
       if (!this.pet || this.alpha < 0.01) return null;
