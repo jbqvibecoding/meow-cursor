@@ -71,6 +71,28 @@ setTimeout(() => {
   problems.push('it took too long');
   finish();
 }, (scene.seconds || 75) * 1000);
+// (In the page.) The overlay wipes only what it has drawn on. When it asks for the places of the next picture the last one is
+// wiped, so nothing may be left: whatever is there stays on the screen of the user.
+function watchWiping() {
+  const { dock, pointerPet } = window.overlay, canvas = document.getElementById('overlayCanvas'), ctx = canvas.getContext('2d'), ask = dock.bounds;
+  let next = 0;
+  window.leftovers = [];
+  dock.bounds = function () {
+    if (performance.now() > next && window.leftovers.length < 5) {
+      next = performance.now() + 600;
+      const w = canvas.width, d = ctx.getImageData(0, 0, w, canvas.height).data, box = [1e9, 1e9, -1, -1];
+      for (let i = 3, n = 0; i < d.length; i += 4, n++) if (d[i]) {
+        const x = n % w, y = (n / w) | 0;
+        box[0] = Math.min(box[0], x), box[1] = Math.min(box[1], y), box[2] = Math.max(box[2], x), box[3] = Math.max(box[3], y);
+      }
+      if (box[2] >= 0) {
+        window.leftovers.push(`${box} beside ${dock.residents.map((r) => `${r.spec.id} ${r.mode} ${r.x | 0},${r.y | 0}`).concat(pointerPet.pet ? `the pointer ${pointerPet.at.x | 0},${pointerPet.at.y | 0}` : []).join('; ')}`);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+    return ask.call(this);
+  };
+}
 const pages = (part) => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.webContents.getURL().includes(part));
 app.on('web-contents-created', (_e, c) => {
   c.on('console-message', (...a) => {
@@ -154,9 +176,11 @@ app.whenReady().then(async () => {
   };
   const painter = new BrowserWindow({ show: false });
   await painter.loadFile(path.join(__dirname, 'desktop.html'));
+  if (!real) await api.in(`(${watchWiping})()`);
 
   try {
     await scene(api);
+    if (!real) problems.push(...(await api.in('leftovers')).map((l) => `drawn and never wiped: ${l}`));
   } catch (e) {
     problems.push(String(e.stack || e));
   }

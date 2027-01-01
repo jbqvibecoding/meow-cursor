@@ -247,6 +247,33 @@ test('a treat falls down and is eaten by the one it is for', async () => {
   w.free();
 });
 
+test('nobody has to be asked twice to play with the feather', async () => {
+  const w = await world(['puwpet:orange', 'dotkin:miko', 'corgi'], { dock: alone }), toys = w.part('Toys'), [cat, other, dog] = w.residents;
+  w.run(4);
+  w.residents.forEach((r, i) => w.put(r, 500 + i * 160));
+  w.pointerTo(700, 600);
+  // One plays with a ball, one sleeps, and it is the wand of the third one, which sleeps too.
+  w.settle({ toys: { ball: 'yarn' } });
+  w.run(0.1);
+  cat.mind.begin(toys.playBall(cat.mind), 'ball');
+  for (const r of [other, dog]) r.mind.begin(r.mind.nap(60), 'nap');
+  w.until(() => other.asleep && dog.asleep, 10, 'two to fall asleep');
+  if (cat.mind.doing !== 'ball') cat.mind.begin(toys.playBall(cat.mind), 'ball');
+  w.hear({ kind: 'play', what: 'wand', index: dog.index });
+  w.run(0.1);
+  assert.deepEqual([cat, other, dog].map((r) => r.mind.doing), ['wand', 'nap', 'wand']);
+  w.until(() => !dog.asleep, 3, 'the dog to wake up');
+  assert.ok(other.asleep, 'nobody wakes the third one');
+  // Each of them stops for a while and comes again.
+  let breaks = 0, was = 'wand';
+  w.run(80, () => {
+    if (cat.mind.doing !== was && was === 'wand') breaks++;
+    was = cat.mind.doing;
+  });
+  assert.ok(breaks >= 2 && breaks < 9, `${breaks} breaks in 80 seconds`);
+  w.free();
+});
+
 test('the feather is caught, and a click puts it away', async () => {
   const w = await world(['puwpet:orange', 'dotkin:miko'], { dock: alone }), toys = w.part('Toys');
   w.run(4);

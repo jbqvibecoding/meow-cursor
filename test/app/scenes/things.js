@@ -29,7 +29,7 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings,
       const p = await cat();
       await mouse.go(p.x, p.y - p.tall * 0.6, 0.15);
       await wait(0.25);
-      return grip().isVisible();
+      return grip().isVisible() && page('overlay.dock.over === overlay.dock.residents[0]'); // not somebody in front of it
     },
     15,
     'the grip'

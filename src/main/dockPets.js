@@ -8,7 +8,9 @@ class DockPets {
     Object.assign(this, { desk, overlays, mouse, grip, settings, patch, menu });
     this.away = new Map(); // place in the settings -> id of the display it was carried to
     this.tracking = '';
+    this.early = true; // nobody has said yet where the Dock is
     desk.on('change', (kind) => {
+      if (kind === 'screens') this.early = false;
       for (const o of overlays.alive()) if (o.listens) this.tell(o, kind);
       if (kind === 'screens') this.settle();
     });
@@ -19,15 +21,15 @@ class DockPets {
   }
   tell(o, kind) {
     const { desk } = this;
-    if (kind === 'screens') this.say(o, { kind: 'screen', screen: desk.screenAt(o.display.bounds) || bare(o.display) });
+    if (kind === 'screens' && !this.early) this.say(o, { kind: 'screen', screen: desk.screenAt(o.display.bounds) || bare(o.display) });
     if (kind === 'windows') this.say(o, { kind: 'windows', windows: desk.windows });
     if (kind === 'track' && desk.tracked) this.say(o, { kind: 'track', at: desk.tracked });
     if (kind === 'sound') this.say(o, { kind: 'sound', level: desk.sound });
   }
 
-  // Somebody gives them something: a treat, the wand, or something to eat.
+  // Somebody gives them something: a treat for this one, the wand out of the menu of this one, or something to eat.
   play(what, index) {
-    for (const o of this.overlays.alive()) if (o.listens && (index == null || (o.who || []).includes(index))) this.say(o, { kind: 'play', what, index });
+    for (const o of this.overlays.alive()) if (o.listens && (what !== 'treat' || index == null || (o.who || []).includes(index))) this.say(o, { kind: 'play', what, index });
   }
 
   // One of them says something. False if nobody can: nobody lives there, or a full screen hides them.
@@ -80,6 +82,8 @@ class DockPets {
         from.stands = [];
         this.track();
         for (const kind of ['screens', 'windows', 'sound']) this.tell(from, kind);
+        // They wait a moment for it, or they would come down beside the Dock. If nothing is heard they come all the same.
+        if (this.early) setTimeout(() => this.early && this.desk.emit('change', 'screens'), 3000);
         return this.settle();
       case 'grip':
         return this.grip.ask(from, more);

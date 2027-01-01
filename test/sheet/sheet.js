@@ -75,6 +75,20 @@
   const ink = dark ? '#cfd6e2' : '#333a45';
   names.forEach((n, i) => { ctx.fillStyle = ink; ctx.fillText(n, LEFT + i * W + 6, 15); });
 
+  // All of a picture has to lie inside the bounds of the pet: the app wipes nothing else, and the rest would stay on the screen.
+  const WIDE = Math.round(360 * scale), probe = Object.assign(document.createElement('canvas'), { width: WIDE, height: WIDE }).getContext('2d', { willReadFrequently: true });
+  const sticksOut = (pet) => {
+    const x = WIDE / 2, y = WIDE * 0.65;
+    probe.clearRect(0, 0, WIDE, WIDE);
+    pet.draw(probe, x, y);
+    const b = pet.bounds(x, y), { data } = probe.getImageData(0, 0, WIDE, WIDE);
+    let most = 0;
+    for (let i = 3, n = 0; i < data.length; i += 4, n++) {
+      if (data[i]) most = Math.max(most, Math.floor(b.left) - (n % WIDE), (n % WIDE) + 1 - Math.ceil(b.right), Math.floor(b.top) - ((n / WIDE) | 0), ((n / WIDE) | 0) + 1 - Math.ceil(b.bottom));
+    }
+    return most;
+  };
+
   const problems = [], took = {};
   for (const e of new Set(pets.map(Pets.engineOf))) {
     try {
@@ -112,6 +126,8 @@
         pet.repaint();
         if (!pet.draw(ctx, x, floor, fx)) problems.push(`${spec.id} ${name}: nothing drawn`);
         cost.push(performance.now() - t);
+        const out = sticksOut(pet);
+        if (out) problems.push(`${spec.id} ${name}: ${out} pixels outside of its bounds`);
         if (q.has('boxes')) {
           const b = pet.box();
           ctx.strokeStyle = '#d33';

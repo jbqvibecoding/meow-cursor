@@ -418,23 +418,27 @@
       if (!this.pet || this.alpha < 0.01) return null;
       const b = this.pet.bounds(this.x + this.slide, this.y + this.rise);
       const more = this.mode === 'floor' && Math.abs(this.squash) < 0.02 && Math.abs(this.tilt) < 0.01 ? 4 : this.tall * 0.75;
-      return { left: b.left - more - Math.abs(this.sway) - 2, right: b.right + more + Math.abs(this.sway) + 2, top: b.top - more, bottom: b.bottom + more };
+      const me = { left: b.left - more - Math.abs(this.sway) - 2, right: b.right + more + Math.abs(this.sway) + 2, top: b.top - more, bottom: b.bottom + more };
+      const s = this.waiting();
+      return s ? [me, { left: s.x - s.rx - 2, right: s.x + s.rx + 2, top: s.y - s.ry - 2, bottom: s.y + s.ry + 2 }] : me;
+    }
+    // While it is in the air its shadow waits for it below.
+    waiting() {
+      if (this.mode !== 'air') return null;
+      const y = this.world.landing(this.x, this.y), far = y - this.y;
+      return far > 2 && far < 260 ? { x: this.x, y: y - 1, rx: this.half * 1.3 * (1 - far / 520), ry: 3.2 * this.world.scale, dark: 0.2 * (1 - far / 260) } : null;
     }
     draw(ctx) {
       if (!this.pet || this.alpha < 0.01) return;
-      const a = this.alpha;
-      if (this.mode === 'air') {
-        // Its shadow waits below it.
-        const y = this.world.landing(this.x, this.y), far = y - this.y;
-        if (far > 2 && far < 260) {
-          ctx.save();
-          ctx.globalAlpha = 0.2 * (1 - far / 260) * a;
-          ctx.fillStyle = '#1a1420';
-          ctx.beginPath();
-          ctx.ellipse(this.x, y - 1, this.half * 1.3 * (1 - far / 520), 3.2 * this.world.scale, 0, 0, 7);
-          ctx.fill();
-          ctx.restore();
-        }
+      const a = this.alpha, s = this.waiting();
+      if (s) {
+        ctx.save();
+        ctx.globalAlpha = s.dark * a;
+        ctx.fillStyle = '#1a1420';
+        ctx.beginPath();
+        ctx.ellipse(s.x, s.y, s.rx, s.ry, 0, 0, 7);
+        ctx.fill();
+        ctx.restore();
       }
       const plain = Math.abs(this.squash) < 0.004 && Math.abs(this.tilt) < 0.004 && Math.abs(this.sway) < 0.2;
       // It nods over its front feet, and turns around whatever holds it.

@@ -98,7 +98,8 @@ test('settings of an older version are completed, not thrown away', () => {
   for (const broken of [null, undefined, 7, 'x', [], { actions: null }, { actions: 3 }]) assert.equal(complete(broken).actions.move, true);
 });
 
-test('each pet of the Dock lives on one screen, and the helper watches the windows they stand on', () => {
+test('each pet of the Dock lives on one screen, and the helper watches the windows they stand on', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const { DockPets } = require('../src/main/dockPets');
   const screenOf = (x, bar) => ({ at: { x, y: 0, width: 1000, height: 800 }, bar: bar && { x, y: 760, width: 1000, height: 40 }, edge: 'bottom' });
   const overlay = (id, x) => {
@@ -116,9 +117,15 @@ test('each pet of the Dock lives on one screen, and the helper watches the windo
   const all = [one, two], overlays = { alive: () => all, at: (p) => all.find((o) => p.x >= o.display.bounds.x && p.x < o.display.bounds.x + 1000) };
   const mouse = { at: { x: 1200, y: 300 } }, grip = { ask: (_o, r) => grips.push(r), prepare: () => grips.push('ready'), close: () => grips.push('closed') };
   const pets = new DockPets({ desk, overlays, mouse, grip, settings: () => settings });
-  const who = (o) => o.said.filter((e) => e.kind === 'who').pop().who;
+  const who = (o) => o.said.filter((e) => e.kind === 'who').pop().who, screens = (o) => o.said.filter((e) => e.kind === 'screen').length;
   pets.told(one, 'hello');
+  t.mock.timers.tick(1000);
+  assert.equal(screens(one), 0, 'nobody knows yet where the Dock is, so nobody comes down');
+  desk.emit('change', 'screens');
   pets.told(two, 'hello');
+  assert.deepEqual([screens(one), screens(two)], [1, 1]);
+  t.mock.timers.tick(5000);
+  assert.equal(screens(one), 1, 'and nobody has to guess any more');
   assert.deepEqual([who(one), who(two)], [[0, 1, 2], []], 'all live where the Dock is');
   assert.ok(one.said.some((e) => e.kind === 'screen') && grips.includes('ready'), 'the grip is there before anybody needs it');
 
@@ -142,6 +149,15 @@ test('each pet of the Dock lives on one screen, and the helper watches the windo
   settings.dock.touch = false;
   pets.settle();
   assert.equal(grips.pop(), 'closed', 'nothing to catch a click where nobody may be touched');
+
+  // A helper that says nothing: they come all the same.
+  const late = overlay(1, 0), others = { alive: () => [late], at: () => late };
+  desk.removeAllListeners();
+  new DockPets({ desk, overlays: others, mouse, grip, settings: () => settings }).told(late, 'hello');
+  t.mock.timers.tick(2900);
+  assert.equal(screens(late), 0);
+  t.mock.timers.tick(200);
+  assert.equal(screens(late), 1);
 });
 
 // A system that remembers what starts with it.

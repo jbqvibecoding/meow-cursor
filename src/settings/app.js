@@ -290,26 +290,40 @@
     }
   }
 
-  // Pictures of the other engines' pets for the cards. Painting one takes a while, so each is made once for each look.
-  const portraits = new Map();
-  function portraitOf(pet, { presetId = null, wears = null }) {
+  // Pictures of the other engines' pets for the cards, made once for each look. Without a graphics card one takes a third of a
+  // second, so they are made one after the other while everything else goes on. draw() is called when the picture is there.
+  const portraits = new Map(), wanted = new Map();
+  function withPortrait(pet, { presetId = null, wears = null }, draw) {
     const look = { presetId, wears }, key = JSON.stringify([pet.id, look]);
-    if (!portraits.has(key)) {
-      const big = pet.temper.room && pet.temper.room[0] >= 100;
-      const p = Pets.portrait(pet, { scale: big ? 0.78 : 0.95, dpr: 2, style: look });
-      if (!p) return null;
+    if (portraits.has(key)) return draw(portraits.get(key));
+    if (!Pets.ENGINES[Pets.engineOf(pet)].ready) return; // everything is painted again when it is
+    if (!wanted.size) setTimeout(nextPortrait, 20);
+    if (!wanted.has(key)) wanted.set(key, { pet, look, places: [] });
+    wanted.get(key).places.push(draw);
+  }
+  function nextPortrait() {
+    if (live && !live.pet && Pets.has(Pets.engineOf(live.spec))) return setTimeout(nextPortrait, 50); // the one on the stage comes first
+    const [key, { pet, look, places }] = wanted.entries().next().value, big = pet.temper.room && pet.temper.room[0] >= 100;
+    wanted.delete(key);
+    const p = Pets.portrait(pet, { scale: big ? 0.78 : 0.95, dpr: 2, style: look });
+    if (p) {
       portraits.set(key, p);
+      for (const draw of places) draw(p);
     }
-    return portraits.get(key);
+    if (wanted.size) setTimeout(nextPortrait, 20);
   }
 
   // A still picture of any pet, its feet at x, y. look = { presetId, wears, primaryColor, secondaryColor }
   const thumbBuffer = new StickerBuffer(136);
   function paintPet(ctx, pet, look, x, y, size = 1) {
     if (!isClay(pet)) {
-      const p = portraitOf(pet, look), k = size / 2;
-      if (p) ctx.drawImage(p.canvas, x - p.ox * k, y - p.oy * k, p.w * k, p.h * k);
-      return;
+      const k = size / 2;
+      return withPortrait(pet, look, (p) => {
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-over'; // its toy may be there already
+        ctx.drawImage(p.canvas, x - p.ox * k, y - p.oy * k, p.w * k, p.h * k);
+        ctx.restore();
+      });
     }
     renderPetSticker(
       ctx,

@@ -9,7 +9,7 @@ function thingsMenu(lend, index) {
   const there = (kind) => ({ label: say(kind)[0], type: 'checkbox', checked: toys[kind].on, click: () => set({ [kind]: { on: !toys[kind].on } }) });
   return [
     { label: say('treat'), click: () => lend.play('treat', index) },
-    { label: say('wand'), click: () => lend.play('wand') },
+    { label: say('wand'), click: () => lend.play('wand', index) },
     {
       label: say('feed'),
       click: () => {

@@ -398,7 +398,7 @@
       this.rope.step(Math.min(dt, 1 / 30), tip.x, tip.y, w.landing(this.end.x, p.y), 900);
     }
     box() {
-      const s = this.world.scale, p = this.world.pointer, all = this.rope.p, r = 16 * s;
+      const s = this.world.scale, p = this.world.pointer, all = this.rope.p, r = 22 * s; // as long as the feather is
       return {
         left: Math.min(p.x, this.tip.x, ...all.map((q) => q.x)) - r, right: Math.max(p.x, this.tip.x, ...all.map((q) => q.x)) + r,
         top: Math.min(p.y, this.tip.y, ...all.map((q) => q.y)) - r, bottom: Math.max(p.y, this.tip.y, ...all.map((q) => q.y)) + r
@@ -439,6 +439,7 @@
       this.ball = null;
       this.treats = [];
       this.wand = null;
+      this.tired = new Map(); // who has had enough of the feather, and until when
     }
     get all() {
       return [this.ball, ...this.treats, this.wand].filter(Boolean);
@@ -446,7 +447,7 @@
     hear(ev) {
       if (ev.kind !== 'play' || !this.world.awake() || !this.world.residents.length) return;
       if (ev.what === 'treat') this.treat(ev.index);
-      if (ev.what === 'wand') this.wave(!this.wand);
+      if (ev.what === 'wand') this.wave(!this.wand, ev.index);
     }
     event(ev) {
       if (ev.type === 'down' && ev.button === 0 && this.wand && this.wand.age > 0.8) this.wave(false); // back to work
@@ -467,21 +468,29 @@
       const rival = w.residents.find((o) => o !== r && o.floor === f && o.mind.free && Math.abs(o.x - t.x) < 320 * w.scale);
       if (rival && w.dice() < 0.7) rival.mind.begin(this.snack(rival.mind, t), 'snack');
     }
-    wave(on) {
+    // Nobody has to be asked twice. Who plays with the ball leaves it, and the one whose menu the wand is out of wakes up for it.
+    wave(on, index) {
       this.wand = on ? new Wand(this.world) : null;
-      if (on) for (const r of this.world.residents) if (r.mind.free) r.mind.begin(this.tease(r.mind), 'wand');
+      this.tired.clear();
+      if (!on) return;
+      for (const r of this.world.residents) {
+        const { mind } = r;
+        if (mind.doing === 'ball' || (r.index === index && r.pet && r.mode === 'floor' && !r.covered)) mind.begin(this.tease(mind), 'wand');
+      }
     }
-    // It comes closer and does not let the feather out of its eyes.
+    // It comes closer and does not let the feather out of its eyes, until it has had enough for a while.
     *tease(mind) {
-      const b = mind.body, s = this.world.scale, { prey } = this.wand, dx = prey.x - b.x;
+      const b = mind.body, w = this.world, s = w.scale, { prey } = this.wand;
+      if (b.asleep) yield* mind.wakeUp();
       yield* mind.wait(mind.slow);
+      const dx = prey.x - b.x;
       if (Math.abs(dx) > 260 * s) yield* mind.go(prey.x - Math.sign(dx) * mind.between(70, 170) * s, true);
       yield* mind.watch(mind.between(8, 15), prey);
+      this.tired.set(mind, w.time + mind.between(4, 10) * (mind.lazy ? 2 : 1));
     }
 
     whims(mind) {
-      const w = this.world, b = mind.body, { ball, wand } = this, out = [];
-      if (wand) out.push(['wand', 20 * mind.keen, () => this.tease(mind)]);
+      const w = this.world, b = mind.body, { ball } = this, out = [];
       if (ball && !ball.held && ball.floor && Math.abs(ball.floor.y - b.floor.y) < 2) out.push(['ball', ball.fun ? 14 * mind.keen : 0.7 * w.zest * mind.energy * mind.keen, () => this.playBall(mind)]);
       const t = this.treats.find((o) => !o.eater && o.floor && Math.abs(o.floor.y - b.floor.y) < 2);
       if (t) out.push(['snack', 12, () => this.snack(mind, t)]);
@@ -596,6 +605,7 @@
       if (!there) return;
       for (const t of this.all) t.step(dt);
       this.treats = this.treats.filter((t) => !t.gone);
+      if (this.wand) for (const { mind } of w.residents) if (mind.free && mind.doing !== 'wand' && w.time > (this.tired.get(mind) || 0)) mind.begin(this.tease(mind), 'wand');
     }
     patience() {
       if (this.wand || this.treats.some((t) => !t.floor || t.eater)) return 0;

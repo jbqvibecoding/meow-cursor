@@ -234,7 +234,7 @@ test('the menus say and do what the settings are', () => {
   find(menu(), '给零食').click();
   find(menu(), '逗猫棒').click();
   find(menu(), '添粮').click();
-  assert.deepEqual(done, [['treat', 2], ['wand'], ['feed']]);
+  assert.deepEqual(done, [['treat', 2], ['wand', 2], ['feed']]);
   assert.ok(s.dock.toys.bowl.on, 'without a bowl there is nothing to fill');
   const ball = () => find(menu(), '球').submenu;
   assert.deepEqual(ball().filter((i) => i.checked).map((i) => i.label), ['不放']);

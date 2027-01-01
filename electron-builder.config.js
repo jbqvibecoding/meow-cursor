@@ -22,6 +22,7 @@ module.exports = {
   productName: 'MeowCursor',
   copyright: 'Copyright © 2026 MeowCursor contributors',
   directories: { output: 'dist', buildResources: 'build' },
+  extraMetadata: { author: 'MeowCursor contributors' }, // the "company" in the properties of the program on Windows
   files: ['src/**/*', 'package.json', ...(mit ? ['!src/pets/dotkin.js', '!src/pets/wasm/dotkin.wasm'] : [])],
   extraResources: [{ from: 'presets', to: 'presets' }],
   afterPack: seal,
@@ -36,7 +37,7 @@ module.exports = {
     ]
   },
   // One click, no questions, no administrator. What is to go when it is removed: build/installer.nsh
-  nsis: { oneClick: true, perMachine: false, artifactName: named('Windows-Setup') },
+  nsis: { oneClick: true, perMachine: false, packElevateHelper: false, artifactName: named('Windows-Setup') },
   portable: { artifactName: named('Windows-Portable') },
 
   mac: {

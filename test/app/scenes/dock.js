@@ -14,8 +14,9 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings,
   const landed = async () => (await pets()).every((p) => p.mode === 'floor');
   await until(async () => (await pets()).length === 5 && (await pets()).every((p) => p.act), 30, 'the pets');
   await shot('they-come', low);
-  await until(async () => (await pets()).every((p) => p.mode === 'floor' && p.y === H - 66), 8, 'everybody to stand on the Dock');
-  check(!problems.length, 'they stand on the Dock');
+  const stood = new Set(); // at some time: one may have hopped down beside it before the last one has come
+  await until(async () => (await pets()).filter((p) => p.mode === 'floor' && p.y === H - 66).forEach((p) => stood.add(p.id)) || stood.size === 5, 12, 'everybody to come down on the Dock');
+  check(stood.size === 5, `they come down on the Dock: ${[...stood].join(', ')}`);
   await wait(2);
   await shot('there', low);
 

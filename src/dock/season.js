@@ -342,7 +342,7 @@
     bounds() {
       const s = this.world.scale, around = (p, r) => ({ left: p.x - r, right: p.x + r, top: p.y - r, bottom: p.y + r }), { drift } = this;
       const list = this.flakes.map((f) => around(f, (f.kind === 'fireflies' ? 15 : f.kind === 'snow' ? 4 : 12) * f.size));
-      if (drift) list.push({ left: drift.x0 - 3, right: drift.x1 + 3, top: this.world.floors[0].y - 13 * s, bottom: this.world.floors[0].y + 4 });
+      if (drift) list.push({ left: drift.x0 - CELL, right: drift.x1 + 2 * CELL, top: this.world.floors[0].y - 13 * s, bottom: this.world.floors[0].y + 4 });
       for (const r of this.rockets) if (r.wait <= 0) list.push({ left: r.x - 8 * s, right: r.x + 8 * s, top: r.y - 6, bottom: r.y + 66 * s });
       if (this.sparks.length) {
         const xs = this.sparks.map((p) => p.x), ys = this.sparks.map((p) => p.y), r = 44 * s;

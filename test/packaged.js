@@ -161,9 +161,10 @@ async function windows() {
   }
   const uninstaller = fs.readdirSync(folder).find((f) => /^Uninstall.*\.exe$/i.test(f));
   run(path.join(folder, uninstaller), '/S'); // while it runs
-  await until(() => !fs.existsSync(exe) && !helpers(), 60, 'it to be removed');
-  check(!fs.existsSync(exe) && !fs.existsSync(link) && !registered(), 'removed: no program, no shortcut, and nothing that starts with the computer');
-  say(fs.existsSync(folder) ? `left in the folder: ${fs.readdirSync(folder).join(', ') || 'nothing'}` : 'its folder is gone');
+  // (It goes on working after the command is done.)
+  const left = () => Object.entries({ 'the program': fs.existsSync(folder), 'the shortcut': fs.existsSync(link), 'what starts with the computer': !!registered(), 'a helper': !!helpers() }).filter(([, there]) => there).map(([what]) => what);
+  await until(() => !left().length, 60, 'it to be removed');
+  check(!left().length, `removed while it was running${left().length ? `, but this is left: ${left().join(', ')}` : ''}`);
 }
 
 // ---- macOS
