@@ -10,11 +10,12 @@ module.exports = async ({ W, H, desk, fakes, shot, wait, until, check, settings,
   desk([{ at: [0, 0, W, H], work: [0, 25, W, H - 25 - 70], bar, edge: 'bottom', autohide: false, icons, exact: true, full: false }], []);
   await until(async () => (await pets()).length === 3 && (await pets()).every((p) => p.mode === 'floor'), 30, 'the pets to stand on the Dock');
 
-  // One of them is put on a window and goes where it goes. All of that above the Dock: in the end it falls down there.
+  // One of them is put on a window, has nothing else in mind, and goes where that goes. All of it above the Dock: in the end
+  // it falls down there.
   const over = left + 246;
   let win = [7, over, H - 300, 420, 180, 1];
   desk(null, [win]);
-  await page(`(() => { const r = overlay.dock.residents[1]; r.mind.begin(null); r.shift(${over + 200} - r.x, ${H - 330} - r.y); r.jump(0, 0); })()`);
+  await page(`(() => { const r = overlay.dock.residents[1]; r.mind.begin(null); r.mind.choose = () => ['rest', r.mind.rest(60)]; r.shift(${over + 200} - r.x, ${H - 330} - r.y); r.jump(0, 0); })()`);
   await until(async () => (await pets())[1].win === 7, 6, 'the fox to stand on the window');
   check(fakes.desk.sent.includes('TRACK 7'), 'the helper watches that window');
   for (let i = 0; i < 40; i++) {
@@ -29,6 +30,7 @@ module.exports = async ({ W, H, desk, fakes, shot, wait, until, check, settings,
   desk(null, []);
   await until(async () => (await pets())[1].y === H - 66, 6, 'the fox to fall home');
   check((await pets())[1].y === H - 66, 'the window is closed: it is back on the Dock');
+  await page('delete overlay.dock.residents[1].mind.choose');
 
   fakes.desk.say({ t: 'sound', level: 0.4 });
   await until(async () => (await pets()).some((p) => p.doing === 'listen'), 15, 'somebody to listen');

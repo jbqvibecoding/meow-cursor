@@ -10,8 +10,9 @@ exports.CAT = NO_PLUSH ? '大橘猫' : '毛绒橘猫';
 
 exports.grip = () => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().includes('grip.html'));
 // The menu of a pet on the Dock. The hand follows it until it has noticed the hand and stands still below it, with the grip
-// between them, and clicks with the right button.
-exports.menuOf = async ({ mouse, wait, until, in: page }, index, name) => {
+// between them, and clicks with the right button. Where another one stands in front the hand takes what looks out behind it,
+// and if nothing does it goes away for a moment: a pet with a hand on it does not leave.
+exports.menuOf = async ({ W, mouse, wait, until, in: page }, index, name) => {
   const menus = [], build = Menu.buildFromTemplate;
   Menu.buildFromTemplate = (template) => {
     const menu = build.call(Menu, template);
@@ -20,12 +21,16 @@ exports.menuOf = async ({ mouse, wait, until, in: page }, index, name) => {
   };
   await until(
     async () => {
-      const p = await page(`(({ x, y, tall }) => ({ x, y, tall }))(overlay.dock.residents[${index}])`);
-      await mouse.go(p.x, p.y - p.tall * 0.6, 0.15);
+      const at = await page(`(() => {
+        const w = overlay.dock, r = w.residents[${index}], { left, right } = r.spot(), y = r.y - r.tall * 0.6;
+        return [0.5, 0.35, 0.65, 0.2, 0.8].map((k) => ({ x: left + (right - left) * k, y })).find((p) => w.under(p.x, p.y) === r);
+      })()`);
+      if (!at) return void (await mouse.go(W / 2, 150, 0.3), await wait(1));
+      await mouse.go(at.x, at.y, 0.15);
       await wait(0.25);
-      return exports.grip().isVisible() && page(`overlay.dock.over === overlay.dock.residents[${index}] && overlay.dock.overFor > 0.3`); // not somebody in front of it
+      return exports.grip().isVisible() && page(`overlay.dock.over === overlay.dock.residents[${index}] && overlay.dock.overFor > 0.3`);
     },
-    15,
+    25,
     'the grip'
   );
   menus.length = 0;
