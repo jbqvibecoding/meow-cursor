@@ -186,12 +186,12 @@ fn plain(p: &mut Pixmap) -> *const u8 {
 }
 /// style: 0 soft 3D, 1 line art. ox, oy = where the middle of the dog stands in the picture.
 #[no_mangle]
-pub extern "C" fn picture(who: u32, w: u32, h: u32, ox: f32, oy: f32, scale: f32, style: u32) -> *const u8 {
+pub extern "C" fn picture(who: u32, w: u32, h: u32, ox: f32, oy: f32, scale: f32, style: u32, shadow: u32) -> *const u8 {
     let pen = home().pen.get_or_insert_with(|| Box::new(RigRenderer::new()));
     pen.set_style(if style == 1 { RenderStyle::LineArt } else { RenderStyle::Soft3d });
     let Some(p) = paper(w, h) else { return std::ptr::null() };
     if let Some(d) = dog(who) {
-        d.draw(pen, p, ox, oy, scale);
+        d.draw(pen, p, ox, oy, scale, shadow != 0);
     }
     plain(p)
 }

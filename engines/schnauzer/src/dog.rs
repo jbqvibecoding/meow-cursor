@@ -371,10 +371,15 @@ impl Dog {
         o
     }
 
-    pub fn draw(&mut self, pen: &mut RigRenderer, p: &mut Pixmap, ox: f32, oy: f32, scale: f32) {
+    /// shadow = on the ground below it. In the air, or carried, there is none.
+    pub fn draw(&mut self, pen: &mut RigRenderer, p: &mut Pixmap, ox: f32, oy: f32, scale: f32, shadow: bool) {
         let Some(f) = &self.frame else { return };
+        let mut pose = f.pose.clone();
+        if !shadow {
+            pose.shadow_alpha = 0.0;
+        }
         let toy = if self.in_mouth { Some(&mut self.ball) } else { None };
-        pen.render_at_with_toy(p, &f.pose, PetId::Schnauzer, ox, oy, scale, false, toy);
+        pen.render_at_with_toy(p, &pose, PetId::Schnauzer, ox, oy, scale, false, toy);
     }
 
     pub fn draw_ball(&mut self, p: &mut Pixmap, ox: f32, oy: f32) {

@@ -7,6 +7,7 @@
 // Needed: Rust with the wasm32-unknown-unknown target (schnauzer, puwpet); Python 3, clang++ and wasm-ld (dotkin).
 const { execFileSync } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
@@ -22,13 +23,34 @@ function rust(name) {
   fs.copyFileSync(path.join(dir, 'target', 'wasm32-unknown-unknown', 'release', `${name}.wasm`), path.join(OUT, `${name}.wasm`));
 }
 
+// dotkin's animals always cast a shadow on the ground, and have no switch for it. A pet that is carried or falls needs one,
+// so one default in a copy of the sources becomes a variable. The sources in the repository stay as they came.
+function dotkin() {
+  const src = path.join(ROOT, 'engines', 'dotkin', 'upstream', 'src');
+  const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'dotkin-src-'));
+  try {
+    fs.cpSync(src, copy, { recursive: true });
+    const core = path.join(copy, 'creature_core.hpp');
+    const was = fs.readFileSync(core, 'utf8');
+    const now = was
+      .replace('struct RenderOpts {', 'inline bool gShadows = true;\nstruct RenderOpts {')
+      .replace('bool drawShadow = true;', 'bool drawShadow = gShadows;');
+    if (now.length !== was.length + 'inline bool gShadows = true;\n'.length + 'gShadows'.length - 'true'.length) {
+      throw new Error('dotkin/creature_core.hpp does not look as expected, the shadow switch cannot be put in');
+    }
+    fs.writeFileSync(core, now);
+    run(
+      process.platform === 'win32' ? 'python' : 'python3',
+      [path.join(src, 'home', 'wasm', 'build.py'), path.join(ROOT, 'engines', 'dotkin', 'bridge.cpp'), path.join(OUT, 'dotkin.wasm')],
+      { env: { ...process.env, DOTKIN_SRC: copy } }
+    );
+  } finally {
+    fs.rmSync(copy, { recursive: true, force: true });
+  }
+}
+
 const ENGINES = {
-  dotkin: () =>
-    run(process.platform === 'win32' ? 'python' : 'python3', [
-      path.join('engines', 'dotkin', 'upstream', 'src', 'home', 'wasm', 'build.py'),
-      path.join('engines', 'dotkin', 'bridge.cpp'),
-      path.join(OUT, 'dotkin.wasm')
-    ]),
+  dotkin,
   schnauzer: () => rust('schnauzer'),
   puwpet: () => rust('puwpet')
 };

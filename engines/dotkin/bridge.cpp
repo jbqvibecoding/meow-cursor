@@ -3,7 +3,8 @@
 // It comes from upstream/src/home/home.cpp (the page where the animals are at home) and keeps its idea: an animal only
 // knows a pointer, so whoever moves that pointer leads it. Changed from the original: more places for animals, places
 // are screen pixels at any size instead of island units, the animal can be told that it is carried or small, and the
-// wheel takes real notches. Everything under upstream/ is unmodified. See LICENSE: not for sale.
+// wheel takes real notches. Everything under upstream/ is unmodified; only while compiling, scripts/build-engines.js turns
+// one default in a copy of it (every animal casts a shadow) into the switch gShadows. See LICENSE: not for sale.
 #include "creature_roster.hpp"
 #include "page.hpp"
 
@@ -114,12 +115,14 @@ EXPORT("tell") float Tell(int who, int what) {
 // What it does right now, for tests.
 EXPORT("doing") const char* Doing(int who) { return Here(who) ? gWho[who]->DoingNow() : ""; }
 // A picture w by h with the animal's middle on the floor at ox, oy. bigger = drawn larger than it stands, turned = the
-// ground is turned by so much.
-EXPORT("picture") const uint32_t* Picture(int who, int w, int h, float ox, float oy, float bigger, float turned) {
+// ground is turned by so much, shadow = on the ground below it (in the air, or carried, there is none).
+EXPORT("picture") const uint32_t* Picture(int who, int w, int h, float ox, float oy, float bigger, float turned, int shadow) {
     px.assign(static_cast<size_t>(w) * static_cast<size_t>(h), 0u);
     if (Here(who)) {
+        cat::gShadows = shadow != 0;
         gWho[who]->Seen(turned, bigger);
         gWho[who]->Render(px.data(), w, h, ox, oy);
+        cat::gShadows = true;
     }
     return Out();
 }

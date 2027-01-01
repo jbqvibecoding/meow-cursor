@@ -9,6 +9,8 @@
   class PetStateMachine {
     constructor(options) {
       const opts = options || {};
+      // Milliseconds. A pet that is paused or runs ahead (tests, previews) brings a clock of its own.
+      this.clock = opts.clock || (() => performance.now());
       this.cursorX = opts.initialX || 400;
       this.cursorY = opts.initialY || 300;
       this.petX = this.cursorX + 38;
@@ -54,7 +56,7 @@
       this.earSpringY = 0;
       this.earVelY = 0;
 
-      this.lastMoveMs = performance.now();
+      this.lastMoveMs = this.clock();
       this.isMouseDown = false;
       this.mouseDownX = 0;
       this.mouseDownY = 0;
@@ -75,7 +77,7 @@
       this.propSpin = 0;
       this.propSpinVel = 0;
       this.propWiggle = 0;
-      this.nextIdlePokeMs = performance.now() + 2200;
+      this.nextIdlePokeMs = this.clock() + 2200;
 
       this.scrollTimer = 0;
       this.shakeTimer = 0;
@@ -113,9 +115,9 @@
       this.specialDef = null;
       this.specialSource = null;
       this.specialCooldownUntilMs = 0;
-      this.nextSpecialIdleMs = performance.now() + 2600;
+      this.nextSpecialIdleMs = this.clock() + 2600;
       this.cursorSpeed = 0; // smoothed px/s, for fastPass / stillNear triggers
-      this.lastCursorMs = performance.now();
+      this.lastCursorMs = this.clock();
 
       this.restDelayMs = opts.restDelayMs || 5200;
       this.stopRadius = opts.stopRadius || 36;
@@ -135,7 +137,7 @@
         this.specialTimer = 0;
         this.specialDef = null;
         this.specialCooldownUntilMs = 0;
-        this.nextSpecialIdleMs = performance.now() + 1800;
+        this.nextSpecialIdleMs = this.clock() + 1800;
       }
       if (archetype) this.petArchetype = archetype;
     }
@@ -158,7 +160,7 @@
 
     // Fire the current pet's signature interaction. Returns true if it started.
     triggerSpecial(source, nowMs) {
-      const t = nowMs || performance.now();
+      const t = nowMs || this.clock();
       if (!this.isSpecialEnabled()) return false;
       if (this.specialTimer > 0 || t < this.specialCooldownUntilMs) return false;
       if (this.shakeTimer > 0 || this.isDragging) return false;
@@ -199,7 +201,7 @@
     }
 
     setCursor(x, y, nowMs) {
-      const t = nowMs || performance.now();
+      const t = nowMs || this.clock();
       const dx = x - this.lastRawX;
       const dy = y - this.lastRawY;
       const dtMs = Math.max(1, t - this.lastCursorMs);
@@ -261,7 +263,7 @@
         this.lastRawX = x;
         this.lastRawY = y;
       }
-      this.lastMoveMs = performance.now();
+      this.lastMoveMs = this.clock();
       this.lastWakeX = this.cursorX;
       this.lastWakeY = this.cursorY;
       this.clickPulse = 1.0;
@@ -312,7 +314,7 @@
     }
 
     onWheel(delta) {
-      this.lastMoveMs = performance.now();
+      this.lastMoveMs = this.clock();
       this.lastWakeX = this.cursorX;
       this.lastWakeY = this.cursorY;
       if (!this.actions.scroll) return;
@@ -336,7 +338,7 @@
     }
 
     triggerVolume(kind) {
-      this.lastMoveMs = performance.now();
+      this.lastMoveMs = this.clock();
       this.lastWakeX = this.cursorX;
       this.lastWakeY = this.cursorY;
       if (!this.actions.volume) return;
@@ -348,7 +350,7 @@
 
     step(dt, nowMs) {
       const clampedDt = Math.min(0.04, Math.max(0.001, dt));
-      const t = nowMs || performance.now();
+      const t = nowMs || this.clock();
       this.time += clampedDt;
 
       // Decay timers & micro-bounces

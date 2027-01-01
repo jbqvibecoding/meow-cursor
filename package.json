@@ -18,6 +18,8 @@
     "build:win": "npm run build:hook && npm run build:icon && electron-builder --win portable",
     "build:mac": "npm run build:hook && npm run build:icon && electron-builder --mac",
     "build:linux": "npm run build:hook && npm run build:icon && electron-builder --linux",
+    "test": "node --test \"test/*.test.js\"",
+    "sheet": "electron test/sheet/run.js",
     "start": "electron .",
     "dev": "electron . --dev"
   },
