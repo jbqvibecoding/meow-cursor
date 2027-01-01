@@ -273,7 +273,7 @@
           wrap.appendChild(b);
         }
       }
-      for (const b of wrap.children) b.classList.toggle('active', !!card && b.dataset.petId === card.id);
+      for (const b of wrap.children) b.classList.toggle('active', !!card && b.dataset.petId === this.specOf(card).id);
     }
     // New pictures have been loaded.
     repaint() {

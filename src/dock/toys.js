@@ -349,7 +349,7 @@
     }
     box() {
       const r = 20 * this.world.scale;
-      return { left: this.x - r, right: this.x + r, top: this.y - 2 * r, bottom: this.y + r * 0.4 };
+      return { left: this.x - r, right: this.x + r, top: this.y - 2 * r, bottom: this.y + r * 0.6 };
     }
     draw(ctx) {
       const s = this.world.scale, size = 0.62 * s * (0.4 + 0.6 * this.left);

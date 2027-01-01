@@ -49,9 +49,7 @@
 
     configure(settings) {
       const s = (this.settings = settings);
-      let spec = Pets.find(s.animalId, s.customPets);
-      // An engine that does not run on this computer: the clay pet with the same prop takes its place.
-      if (!Pets.has(Pets.engineOf(spec))) spec = MeowPets.getPetById(spec.prop || 'shorthair');
+      const spec = Pets.find(s.animalId, s.customPets);
       const style = {
         presetId: s.presetId,
         primaryColor: s.primaryColor,

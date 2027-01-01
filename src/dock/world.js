@@ -380,6 +380,7 @@
       const shown = awake && this.residents.length ? 1 : 0;
       this.there = Math.abs(shown - this.there) < 0.01 ? shown : this.there + (shown - this.there) * (1 - Math.exp(-dt / 0.12));
       this.effects.step(dt);
+      if (!awake && !this.there) this.effects.all = [];
       this.askForGrip(dt);
       this.watchWindows();
     }
@@ -429,7 +430,10 @@
       this.drawThings(ctx, 'drawBelow');
       for (const r of this.residents.filter((o) => !o.inside).sort((a, b) => held(a) - held(b))) r.draw(ctx);
       this.drawThings(ctx, 'draw');
+      ctx.save();
+      if (!this.awake()) ctx.globalAlpha = this.there; // what flies around the pets goes when they are hidden
       this.effects.draw(ctx);
+      ctx.restore();
     }
     drawThings(ctx, how) {
       if (!this.there) return;

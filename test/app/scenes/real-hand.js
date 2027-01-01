@@ -23,8 +23,11 @@ module.exports = async ({ W, shot, wait, until, check, in: page }) => {
   await move([[...P(up), '', 0.2], ...line(P(up), P(on), 0.3), [...P(on), '', 0.1]]);
   const start = Date.now();
   await until(() => grip().isVisible(), 5, 'the grip');
-  const g = grip().getBounds(), at = screen.getCursorScreenPoint();
-  check(at.x >= g.x && at.x < g.x + g.width && at.y >= g.y && at.y < g.y + g.height, `it is under the pointer (${at.x}, ${at.y}) after ${Date.now() - start} ms: ${JSON.stringify(g)}`);
+  const covers = (what) => {
+    const g = grip().getBounds(), at = screen.getCursorScreenPoint();
+    check(at.x >= g.x && at.x < g.x + g.width && at.y >= g.y && at.y < g.y + g.height, `${what} (${at.x}, ${at.y}): ${JSON.stringify(g)}`);
+  };
+  covers(`after ${Date.now() - start} ms it is under the pointer`);
   await move([[...P(on), '', 0.4], [...P(on), 'down', 0.3], ...line(P(on), P(up), 0.5), [...P(up), '', 0.3]]);
   await until(async () => (await cat()).mode === 'hand', 3, 'the hand to have it');
   await shot('carried');
@@ -40,22 +43,48 @@ module.exports = async ({ W, shot, wait, until, check, in: page }) => {
   await move([[...P(aside), '', 0.5], [...P(aside), 'down', 0.08], [...P(aside), 'up', 0.3]]);
   check((await clicks()) === 1, 'beside the pet clicks reach the window below');
 
-  // A right click opens its menu, a click elsewhere closes it.
+  // A right click opens its menu, a click elsewhere closes it: on the Dock, and on a Mac beside it too.
   const seen = [], build = Menu.buildFromTemplate;
   Menu.buildFromTemplate = (template) => {
     const menu = build.call(Menu, template);
     for (const what of ['show', 'close']) menu.on('menu-will-' + what, () => seen.push(what));
     return menu;
   };
-  const c = await cat(), body = px(c.x, c.y - c.tall * 0.5);
-  const picture = shot('menu', { later: 2 });
-  await move([...line(P(aside), P(body), 0.4), [...P(body), '', 0.9], [...P(body), 'down1', 0.06], [...P(body), 'up1', 2.2], ...line(P(body), P(aside), 0.3), [...P(aside), 'down', 0.06], [...P(aside), 'up', 0.5]]);
-  await picture;
-  await until(() => seen.includes('close'), 4, 'the menu to open and to close');
-  check(seen[0] === 'show' && seen[1] === 'close', `a right click opens its menu, a click elsewhere closes it: ${seen.join()}`);
-  await until(() => !grip().isVisible(), 4, 'the grip to go');
-  check(!grip().isVisible(), 'and nothing is left in the way');
+  const places = await page("overlay.dock.floors.filter((f) => f.kind !== 'window' && f.x1 - f.x0 > 100).map((f) => ({ kind: f.kind, x: (f.x0 + f.x1) / 2, y: f.y }))");
+  for (const { kind, x, y } of places) {
+    await page(`(() => { const r = overlay.dock.residents[0]; r.drop(); Object.assign(r, { x: ${x}, y: ${y - 30} }); r.pet.place(r.x, r.y); })()`);
+    await until(async () => (await cat()).doing === 'rest', 20, 'it to rest there');
+    const c = await cat(), body = px(c.x, c.y - c.tall * 0.5);
+    check(c.floor === kind && Math.abs(c.x - x) < 30, `it rests on the ${c.floor}, at ${Math.round(c.x)}`);
+    seen.length = 0;
+    await move([...line(P(aside), P(body), 0.4), [...P(body), '', 0.4]]);
+    await until(() => grip().isVisible(), 5, 'the grip');
+    covers('the grip is under the pointer');
+    if (process.platform === 'darwin') await probe(grip().getBounds(), wait); // TEMPORARY
+    const picture = shot(`menu-${kind}`, { later: 1 });
+    await move([[...P(body), 'down1', 0.06], [...P(body), 'up1', 2.2], ...line(P(body), P(aside), 0.3), [...P(aside), 'down', 0.06], [...P(aside), 'up', 0.5]]);
+    await picture;
+    await until(() => seen.includes('close'), 4, 'the menu to open and to close');
+    check(seen[0] === 'show' && seen[1] === 'close', `a right click opens its menu, a click elsewhere closes it: ${seen.join()}`);
+    await until(() => !grip().isVisible(), 4, 'the grip to go');
+    check(!grip().isVisible(), 'and nothing is left in the way');
+  }
   stop();
   below.destroy();
 };
+// TEMPORARY: where does the system put such a window without enableLargerThanScreen?
+async function probe(asked, wait) {
+  const old = new BrowserWindow({ width: 60, height: 60, transparent: true, frame: false, thickFrame: false, resizable: false, movable: false, minimizable: false, maximizable: false, focusable: false, skipTaskbar: true, hasShadow: false, show: false, alwaysOnTop: true, type: 'panel', hiddenInMissionControl: true });
+  old.setIgnoreMouseEvents(true);
+  old.setAlwaysOnTop(true, 'screen-saver', 1);
+  old.setBounds(asked);
+  const before = old.getBounds();
+  old.showInactive();
+  await wait(0.3);
+  const shown = old.getBounds();
+  old.setBounds(asked);
+  await wait(0.2);
+  console.log(`      PROBE asked for ${JSON.stringify(asked)}; without enableLargerThanScreen: ${JSON.stringify(before)}, shown ${JSON.stringify(shown)}, set again ${JSON.stringify(old.getBounds())}`);
+  old.destroy();
+}
 module.exports.settings = { enabled: false, dock: { pets: [{ id: 'puwpet:orange', presetId: null, wears: null }] } };

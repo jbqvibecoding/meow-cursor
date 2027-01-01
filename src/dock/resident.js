@@ -48,7 +48,7 @@
     // The engine may still be loading: then it appears as soon as it can.
     arrive() {
       const w = this.world;
-      if (!Pets.has(Pets.engineOf(this.spec))) this.spec = globalScope.MeowPets.getPetById(this.spec.prop || 'shorthair');
+      if (!Pets.has(Pets.engineOf(this.spec))) this.spec = w.specOf(this.card.id);
       this.pet = Pets.make(this.spec, {
         x: this.x,
         y: this.y,
@@ -449,7 +449,7 @@
       this.pet.draw(ctx, this.x + this.slide, this.y + this.rise, plain && !nods && a > 0.99 ? undefined : { squash: this.squash, tilt, tiltX: at.x, tiltY: at.y, swayX: Math.abs(this.sway) < 0.2 ? 0 : this.sway, alpha: a > 0.99 ? undefined : a });
       if (this.mind.bubble > 0) {
         const h = this.headAt();
-        DockEffects.snoreBubble(ctx, h.x + this.facing * h.r * 0.75, h.y + h.r * 0.35, this.mind.bubble, this.world.scale);
+        DockEffects.snoreBubble(ctx, h.x + this.facing * h.r * 0.75, h.y + h.r * 0.35, this.mind.bubble, this.world.scale, a);
       }
     }
   }

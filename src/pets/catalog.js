@@ -12,9 +12,11 @@
   const others = ORDER.flatMap((name) => (Pets.ENGINES[name] && Pets.ENGINES[name].specs) || []);
   const all = MeowPets.BUILTIN_PETS.concat(others);
 
-  // Settings keep a pet by its id. An id of an engine that is not in this build falls back to the first pet.
+  // Settings keep a pet by its id. If its engine is not in this build the first pet takes its place; if it does not run on
+  // this computer, the clay pet with the same prop.
   function find(id, customPets) {
-    return others.find((p) => p.id === id) || MeowPets.getPetById(id, customPets);
+    const other = others.find((p) => p.id === id);
+    return other && Pets.has(other.engine) ? other : MeowPets.getPetById(other ? other.prop : id, customPets);
   }
 
   Object.assign(Pets, { all, others, find, STYLES, ORDER: ORDER.filter((n) => n === 'clay' || others.some((p) => p.engine === n)) });

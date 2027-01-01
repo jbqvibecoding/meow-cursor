@@ -31,6 +31,18 @@ test('36 pets, each with its own id, names, a voice and something to hold', asyn
   assert.equal(Pets.find('dotkin:nobody').id, clay[0].id, 'an unknown pet becomes the first one');
 });
 
+test('the clay pet with the same prop takes the place of one that this computer cannot draw', async () => {
+  const Pets = await loadPets(), { puwpet } = Pets.ENGINES;
+  puwpet.failed = true;
+  try {
+    for (const p of puwpet.specs) assert.ok(Pets.find(p.id).id === p.prop && !Pets.find(p.id).engine, p.id);
+    assert.equal(Pets.find('schnauzer:schnauzer').engine, 'schnauzer', 'nobody else is replaced');
+  } finally {
+    puwpet.failed = false;
+  }
+  assert.equal(Pets.find('puwpet:orange').engine, 'puwpet');
+});
+
 test('every pet comes to the pointer and then stands still', async () => {
   const Pets = await loadPets();
   for (const spec of Pets.all) {

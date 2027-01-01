@@ -232,9 +232,10 @@
   }
 
   // The bubble at the nose of one that sleeps deeply. breath 0..1
-  function snoreBubble(ctx, x, y, breath, size) {
+  function snoreBubble(ctx, x, y, breath, size, alpha) {
     const r = (2.4 + 4.2 * breath) * size;
     ctx.save();
+    ctx.globalAlpha = alpha;
     ctx.translate(x, y - r * 0.5);
     ctx.fillStyle = 'rgba(178,222,255,.55)';
     ctx.strokeStyle = 'rgba(92,150,205,.9)';

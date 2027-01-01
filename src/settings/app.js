@@ -156,11 +156,11 @@
 
   function updateWorkspaceHeader() {
     const zh = isZh();
-    const count = Pets.all.length + (settings.customPets ? settings.customPets.length : 0);
+    const styles = Pets.ORDER.filter(Pets.has), count = Pets.all.filter((p) => styles.includes(Pets.engineOf(p))).length + (settings.customPets || []).length;
     const meta = {
       pets: {
         title: zh ? '宠物工坊' : 'Pet Atelier',
-        sub: zh ? `${count} 只宠物，${Pets.ORDER.length} 种画风，都能跟着指针走` : `${count} pets in ${Pets.ORDER.length} styles to follow your pointer`
+        sub: zh ? `${count} 只宠物，${styles.length} 种画风，都能跟着指针走` : `${count} pets in ${styles.length} styles to follow your pointer`
       },
       dock: { title: dockPage.say('heading'), sub: dockPage.say('sub') },
       actions: {
@@ -366,7 +366,7 @@
     list.forEach((pet) => {
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = 'animal-card' + (settings.animalId === pet.id ? ' active' : '');
+      card.className = 'animal-card' + (petNow().id === pet.id ? ' active' : '');
       card.dataset.petId = pet.id;
 
       const c = document.createElement('canvas');

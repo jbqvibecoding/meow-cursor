@@ -35,6 +35,7 @@ class Grip {
       hasShadow: false,
       show: false,
       alwaysOnTop: true,
+      enableLargerThanScreen: true, // or macOS moves it up, away from a pet that stands beside the Dock
       title: 'MeowCursor',
       ...(IS_MAC ? { type: 'panel', hiddenInMissionControl: true } : {}),
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false }

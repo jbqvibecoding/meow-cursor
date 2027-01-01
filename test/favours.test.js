@@ -153,9 +153,13 @@ test('hidden means that nothing is drawn and nothing can be touched', async () =
   const w = await world(['puwpet:orange', 'duck'], { dock: { ...alone, toys: { ball: 'yarn' } } });
   w.run(6);
   const [cat] = w.residents, at = cat.x;
+  for (const kind of ['z', 'heart', 'note']) w.effects.add(kind, cat.x, cat.y - 60);
   w.event({ type: 'hidden', on: true });
+  w.run(0.2);
+  assert.ok(w.effects.busy && w.there > 0.05 && w.there < 0.3, 'it goes softly');
+  w.run(0.5);
+  assert.ok(!w.pets().length && !w.bounds().length && !w.effects.busy, 'and what flies around the pets goes with them');
   w.run(2);
-  assert.ok(!w.pets().length && !w.bounds().length);
   w.pointerTo(cat.x, cat.y - 20);
   w.run(0.5);
   assert.equal(w.over, null);
