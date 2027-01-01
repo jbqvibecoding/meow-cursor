@@ -66,6 +66,14 @@
       this.pointerY = y;
       this.onPointer(x - this.offX, y - this.offY);
     }
+    // For one that lives on a floor: the pointer is at x, and dy below the height it is led along. How an engine steps up and
+    // down while it turns stays its own affair; on the floor only x counts (see place).
+    lead(x, dy = 0) {
+      if (this.track == null) this.track = this.ey + this.level();
+      this.pointerX = x;
+      this.pointerY = this.y + this.level() + dy;
+      this.onPointer(x - this.offX, this.track + dy);
+    }
     onPointer() {}
     press(/* button: 0 left, 1 right, 2 middle */) {}
     release() {}

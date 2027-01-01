@@ -1,12 +1,36 @@
-// What both pointer scenes look at.
+// What the scenes look at.
 exports.near = (a, b, far) => Math.hypot(a.x - b.x, a.y - b.y) < far;
-exports.screens = (W, H, full = false) => [
-  { at: [0, 0, W, H], work: [0, 0, W, H - 48], bar: [0, H - 48, W, 48], edge: 'bottom', autohide: false, icons: [], exact: true, full }
+exports.screens = (W, H, full = false, more = {}) => [
+  { at: [0, 0, W, H], work: [0, 0, W, H - 48], bar: [0, H - 48, W, 48], edge: 'bottom', autohide: false, icons: [], exact: true, full, ...more }
 ];
-exports.look = (page) => ({
-  pet: () => page('(() => { const p = overlay.pointerPet.pet; return p && { x: p.x, y: p.y, act: p.act, id: p.spec.id }; })()'),
-  // How much of the overlay one can see, in solid pixels.
-  inked: () =>
-    page(`(() => { const c = document.getElementById('overlayCanvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
-      let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i]; return Math.round(n / 255); })()`)
-});
+exports.look = (page) => {
+  // What can be seen on the overlay: how much, in solid pixels, and where.
+  const ink = () =>
+    page(`(() => {
+      const c = document.getElementById('overlayCanvas'), w = c.width, d = c.getContext('2d').getImageData(0, 0, w, c.height).data;
+      let sum = 0, l = 1e9, t = 1e9, r = -1, b = -1;
+      for (let i = 3, n = 0; i < d.length; i += 4, n++) if (d[i]) {
+        const x = n % w, y = (n / w) | 0;
+        sum += d[i];
+        if (x < l) l = x;
+        if (x > r) r = x;
+        if (y < t) t = y;
+        if (y > b) b = y;
+      }
+      return { much: Math.round(sum / 255), box: r < 0 ? null : [l, t, r, b] };
+    })()`);
+  return {
+    pet: () => page('(() => { const p = overlay.pointerPet.pet; return p && { x: p.x, y: p.y, act: p.act, id: p.spec.id }; })()'),
+    inked: async () => (await ink()).much,
+    // Nothing at all is left, before long. The first look at the canvas may take a busy computer seconds.
+    async gone(seconds = 8) {
+      let now = null;
+      for (const end = Date.now() + seconds * 1000; Date.now() < end; await new Promise((r) => setTimeout(r, 60))) {
+        now = await ink();
+        if (!now.box) return true;
+      }
+      console.log('      still there:', JSON.stringify(now));
+      return false;
+    }
+  };
+};

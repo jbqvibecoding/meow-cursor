@@ -248,13 +248,15 @@ static void sayDesk(const Look *look) {
             NSPoint p = NSEvent.mouseLocation;
             BOOL over = CGRectContainsPoint(CGRectInset(room, -4, -60), flipped(NSMakeRect(p.x, p.y, 0, 0)).origin); // they grow under the pointer
             if (![key isEqual:gIconsFor] || (now - gIconsAt > 1.5 && !over)) {
-                CGRect b = CGRectNull;
+                CGRect b = CGRectNull, known = dockRect();
                 NSArray<NSValue *> *list = exactIcons(&b);
                 gExact = list.count > 0;
                 if (!gExact) {
                     NSMutableArray *guess = [NSMutableArray array];
-                    b = workedOut(room, flat, dockRect(), guess);
+                    b = workedOut(room, flat, known, guess);
                     list = guess;
+                } else if (!CGRectIsNull(known)) {
+                    b = known; // the list of icons reaches four points above what one sees of the Dock
                 }
                 NSMutableArray *said = [NSMutableArray array];
                 for (NSValue *v in list) [said addObject:place(NSRectToCGRect(v.rectValue))];

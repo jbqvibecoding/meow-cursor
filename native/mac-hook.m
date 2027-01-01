@@ -415,6 +415,22 @@ static int selfTest(void) {
     showArrow(NO);
     usleep(50000);
     CHECK(@"hide the pointer and bring it back", before && hidden && visibleNow(), @"before %d, hidden %d, after %d", before, hidden, visibleNow());
+    // A helper that hides the pointer is ended the hard way: the system has to bring the pointer back by itself.
+    NSTask *helper = [NSTask new];
+    NSPipe *say = [NSPipe pipe];
+    helper.executableURL = [NSURL fileURLWithPath:NSProcessInfo.processInfo.arguments[0]];
+    helper.arguments = @[ [NSString stringWithFormat:@"%d", getpid()] ];
+    helper.standardInput = say;
+    helper.standardOutput = [NSFileHandle fileHandleWithNullDevice];
+    if ([helper launchAndReturnError:nil]) {
+        [say.fileHandleForWriting writeData:[@"CURSOR_HIDE\n" dataUsingEncoding:NSUTF8StringEncoding]];
+        for (int i = 0; i < 100 && visibleNow(); i++) usleep(50000);
+        hidden = !visibleNow();
+        kill(helper.processIdentifier, SIGKILL);
+        int waited = 0;
+        for (; waited < 3000 && !visibleNow(); waited += 50) usleep(50000);
+        CHECK(@"the pointer is back after the helper was killed", hidden && visibleNow(), @"hidden %d, back %d after %d ms", hidden, visibleNow(), waited);
+    }
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
     NSCursor *now = [NSCursor currentSystemCursor];

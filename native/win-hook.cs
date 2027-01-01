@@ -928,9 +928,45 @@ namespace MeowCursorHook
             ok = heard.Contains("M ") && heard.Contains("W 120");
             if (!ok) bad++;
             Console.WriteLine("{0}  hears the mouse: {1}", ok ? "ok  " : "FAIL", heard);
+            string told;
+            ok = ArrowSurvivesKill(out told);
+            if (!ok) bad++;
+            Console.WriteLine("{0}  the arrow is back after the helper was killed: {1}", ok ? "ok  " : "FAIL", told);
             bad += Desk.SelfTest();
             Console.WriteLine("{0} failed", bad);
             return bad > 0 ? 1 : 0;
+        }
+
+        // A helper that hides the arrow is ended the hard way, as by the task manager: its guard has to bring the arrow back.
+        private static bool ArrowSurvivesKill(out string told)
+        {
+            int before = InkOf(OCR_NORMAL), hidden = -1, after = -1, waited = 0;
+            ProcessStartInfo how = new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, Process.GetCurrentProcess().Id.ToString());
+            how.UseShellExecute = false;
+            how.CreateNoWindow = true;
+            how.RedirectStandardInput = how.RedirectStandardOutput = true;
+            using (Process helper = Process.Start(how))
+            {
+                helper.OutputDataReceived += delegate { };
+                helper.BeginOutputReadLine();
+                helper.StandardInput.WriteLine("OVERLAY_ACTIVE");
+                helper.StandardInput.WriteLine("CURSOR_HIDE");
+                helper.StandardInput.Flush();
+                for (int i = 0; i < 80 && hidden != 0; i++)
+                {
+                    Thread.Sleep(50);
+                    hidden = InkOf(OCR_NORMAL);
+                }
+                Thread.Sleep(600); // the guard gets ready
+                helper.Kill();
+                for (; waited < 5000 && after != before; waited += 50)
+                {
+                    Thread.Sleep(50);
+                    after = InkOf(OCR_NORMAL);
+                }
+            }
+            told = string.Format("{0} pixels, {1}, {2} after {3} ms", before, hidden, after, waited);
+            return before > 0 && hidden == 0 && after == before;
         }
 
         // How many pixels of a system cursor one can see.
