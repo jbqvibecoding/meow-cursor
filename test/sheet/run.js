@@ -8,10 +8,8 @@ const { inLog } = require('../log-picture');
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--') && !a.endsWith('run.js'));
 const out = path.resolve(args[0] || 'sheet.png');
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
-if (process.env.SOFTWARE_GL) {
-  app.commandLine.appendSwitch('use-angle', 'swiftshader');
-  app.commandLine.appendSwitch('enable-unsafe-swiftshader');
-}
+if (process.env.SOFTWARE_GL) app.commandLine.appendSwitch('use-angle', 'swiftshader');
+if (process.platform !== 'win32') app.commandLine.appendSwitch('enable-unsafe-swiftshader'); // as the app does
 const fail = (text) => {
   console.error(text);
   app.exit(1);

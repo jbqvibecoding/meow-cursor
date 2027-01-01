@@ -41,6 +41,12 @@ app.on('web-contents-created', (_ev, contents) => {
 if (IS_LINUX) {
   app.commandLine.appendSwitch('enable-transparent-visuals');
 }
+// On a computer without a graphics card that can be used, a virtual machine for instance, the processor draws the plush pets.
+// (Windows has something of its own for that.) Chromium calls it unsafe for pages from the internet; here are only ours.
+if (!IS_WIN) app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+// What a page throws away is swept up every second or so; 2 MB are enough for that. Without a limit this space doubles again
+// and again in the first half hour, up to 16 MB and more.
+app.commandLine.appendSwitch('js-flags', '--max-semi-space-size=2');
 
 // Prevent multiple instances
 const gotLock = app.requestSingleInstanceLock();
