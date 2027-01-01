@@ -11,6 +11,7 @@
   },
   "main": "src/main/index.js",
   "scripts": {
+    "build:engines": "node scripts/build-engines.js",
     "build:hook": "node scripts/build-hook.js",
     "build:icon": "node scripts/make-icon.js",
     "build:exe": "npm run build:hook && npm run build:icon && electron-builder --win portable",

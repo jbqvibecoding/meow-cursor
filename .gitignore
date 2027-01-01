@@ -6,3 +6,6 @@ promo/
 npm-debug.log*
 .DS_Store
 Thumbs.db
+
+# engines
+engines/*/target/

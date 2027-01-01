@@ -1,0 +1,23 @@
+[package]
+name = "schnauzer"
+version = "0.3.3"
+edition = "2021"
+license = "MIT"
+description = "The schnauzer of pet-cursor-win as a WebAssembly module"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The same version as upstream; no PNG, the previews that write files are never called here.
+tiny-skia = "0.11"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

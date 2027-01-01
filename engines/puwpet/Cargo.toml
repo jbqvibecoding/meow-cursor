@@ -1,0 +1,24 @@
+[package]
+name = "puwpet"
+version = "1.0.10"
+edition = "2021"
+license = "MIT"
+description = "The 3D plush pets of Puwpet as a WebAssembly module: skeleton, acts and mind; the picture is drawn by WebGL2"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Upstream's own tests, unchanged.
+[[test]]
+name = "follow"
+path = "upstream/tests/follow.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

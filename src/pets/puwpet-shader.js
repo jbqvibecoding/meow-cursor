@@ -1,0 +1,799 @@
+// The picture of the 3D plush pets: Puwpet's shader (engines/puwpet/upstream/cat.hlsl, MIT) in WebGL2's language.
+// It measures the distance to a skeleton of 33 tapering pieces, walks a ray to the skin and paints what it hits.
+// The port keeps upstream's names, so the two files can be read side by side. What is different:
+//  - the numbers of the skeleton come from a float texture. Upstream keeps them out of a constant buffer as well: some
+//    drivers compile the whole shader again for every pose when they are in one, which cost it gigabytes.
+//  - upstream looks with fwidth whether a pixel needs more samples. Here the first sample of every pixel goes into a
+//    picture of its own, and the second pass compares neighbours there: the same test without a derivative inside a loop,
+//    which Direct3D below ANGLE can only compile by writing the whole shader out four times.
+(function (globalScope) {
+  const VERTEX = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D Cat;
+void main() {
+  vec4 view = texelFetch(Cat, ivec2(119, 0), 0), box = texelFetch(Cat, ivec2(165, 0), 0);
+  vec2 inv = view.z / (view.xy * .5), lo = clamp(box.xy * inv, -1., 1.), hi = clamp(box.zw * inv, -1., 1.);
+  int i = gl_VertexID;
+  gl_Position = vec4((i & 1) != 0 ? hi.x : lo.x, (i & 2) != 0 ? lo.y : hi.y, 0., 1.);
+}`;
+
+  const FRAGMENT = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+uniform sampler2D Cat;    // the numbers of the skeleton, one texel each
+uniform sampler2D First;  // the first sample of every pixel
+uniform int pass;         // 0: one sample in the middle; 1: the first of four; 2: the others where they are needed
+out vec4 colour;
+
+#define N(i) texelFetch(Cat, ivec2(i, 0), 0)
+#define A(i) N(i)
+#define B(i) N(33 + (i))
+#define T(i) N(66 + (i))
+#define Q(i) N(99 + (i))
+#define CONES 33
+// The same names as upstream; filled at the start of main.
+vec4 H, F, L, U, D, S, Skull, Pad, Eye, Gaze, Ear0, Ear1, Ear2, clip_box, view, face;
+vec4 Base, Back, Mark, Second, Toes, Inner, IrisTop, IrisBottom, Nose, Line, Whisker, snout;
+vec4 sparks, dot_at, desk, hull, hair_box;
+#define hair(i) N(133 + (i))
+#define zzz(i) N(151 + (i))
+#define charms(i) N(157 + (i))
+
+const float SP = .3335, CP = .94275;
+const vec3 KEY = vec3(-.5, -.62, .9);
+
+float sat(float x) { return clamp(x, 0., 1.); }
+vec3 sat(vec3 x) { return clamp(x, 0., 1.); }
+float ss(float a, float b, float x) { float t = sat((x - a) / (b - a)); return t * t * (3. - 2. * t); }
+float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
+float smax(float a, float b, float k) { return -smin(-a, -b, k); }
+
+// A tapering piece: how far away, and where along it.
+vec2 cone(vec3 p, int i) {
+  vec4 a = A(i), b = B(i);
+  vec3 ba = b.xyz - a.xyz, pa = p - a.xyz;
+  float l = max(length(ba), 1e-3), x = dot(pa, ba) / l, y = length(pa - ba * (x / l));
+  float s = clamp((a.w - b.w) / l, -.95, .95);
+  float t = sat((x - y * s / sqrt(1. - s * s)) / l);
+  return vec2(length(vec2(x - t * l, y)) - mix(a.w, b.w, t), t);
+}
+vec3 in_head(vec3 p) {
+  vec3 q = p - H.xyz;
+  return vec3(dot(q, F.xyz), dot(q, L.xyz), dot(q, U.xyz));
+}
+float skull(vec3 v) {
+  float d = length(v / Skull.xyz);
+  return (d - 1.) * Skull.w * min(1., .55 + .45 * d);
+}
+vec4 ear(vec3 v) {
+  vec3 q = vec3(v.x, abs(v.y), v.z) - Ear0.xyz;
+  float y = dot(q, Ear1.xyz), s = sat(y / Ear1.w), r = length(q - Ear1.xyz * y) - 3.2 * s * (1. - s);
+  vec2 e = vec2(-Ear0.w, Ear1.w), w = vec2(r - Ear0.w, y);
+  float t = sat(dot(w, e) / dot(e, e)), side = dot(w, normalize(vec2(e.y, -e.x)));
+  float d = length(w - e * t) - Ear2.w + 2.4 * ss(.26, 0., t), open = dot(q, Ear2.xyz) - .3 * Ear0.w * (1. - t);
+  return vec4(smax(d, open, 1.2), t, side, open);
+}
+float ear_hole(vec4 e) {
+  return smax(smax(e.z + Ear2.w * .6, e.w + .5, 1.5), (.1 - e.y) * Ear1.w, 4.);
+}
+float tuft(vec3 p, vec3 a, vec3 b, float wide, float end) {
+  vec3 ba = b - a;
+  float h = sat(dot(p - a, ba) / dot(ba, ba));
+  return length(p - a - ba * h) - mix(wide, end, h * h);
+}
+float cheek_fur(vec3 v) {
+  v.y = abs(v.y);
+  float d = tuft(v, vec3(1, 15, -2), vec3(-1, 27, -7), 6., .7);
+  d = min(d, tuft(v, vec3(3, 13.5, -7), vec3(2, 24, -14.5), 6., .7));
+  return min(d, tuft(v, vec3(5, 9.5, -10), vec3(6, 16.5, -20), 6., .7));
+}
+float chest_fur(vec3 p) {
+  vec4 b = B(3);
+  vec3 q = p - b.xyz, v = vec3(dot(q, cross(S.xyz, D.xyz)), abs(dot(q, S.xyz)), dot(q, D.xyz));
+  float r = b.w;
+  float d = tuft(v, vec3(r - 5.5, 4.2, 4), vec3(r - 1.2, 7, -7.5), 6.4, 1.8);
+  return min(d, tuft(v, vec3(r - 6.5, 0, 0), vec3(r - 2.2, 0, -13), 6.8, 2.4));
+}
+vec3 at_mouth(vec3 v) { return v - vec3(Pad.x + Pad.w, 0., snout.w * 20.); }
+float low_lip() { return .3 - (Base.w > 3.5 ? 5.8 : 4.8) * F.w; }
+float jaw(vec3 m) {
+  bool dog = Base.w > 3.5;
+  vec3 hinge = dog ? vec3(-17, 0, -4) : vec3(-12, 0, -1);
+  vec3 ba = vec3(dog ? -4.4 - 2.4 * F.w : -3. - 1.8 * F.w, 0., low_lip() - (dog ? 1.9 : 1.)) - hinge;
+  m.y = max(abs(m.y) - 1.7, 0.);
+  float h = sat(dot(m - hinge, ba) / dot(ba, ba));
+  return length(m - hinge - ba * h) - (dog ? mix(5.5, 2.5, h) : mix(3., 1.5, h));
+}
+float hollow(vec3 m) {
+  m.z -= .045 * m.y * m.y;
+  vec3 size = vec3(5.5, Base.w > 3.5 ? 4.4 + .6 * F.w : 2.4 + 1.2 * F.w, .15 - low_lip() * .5);
+  return (length((m - vec3(-.5, 0., .3 - size.z)) / size) - 1.) * min(size.y, size.z);
+}
+vec2 tongue(vec3 m) {
+  float lip = low_lip();
+  vec2 a = vec2(-6., lip + 1.5), b = vec2(.3 - 2. * F.w, lip + .55), c = vec2(-.1 - 2. * F.w, lip - .72 * L.w);
+  vec2 q = m.xz, ab = b - a, bc = c - b;
+  float s = sat(dot(q - a, ab) / dot(ab, ab)), t = sat(dot(q - b, bc) / dot(bc, bc));
+  float wide = 2.5 * sqrt(max(1. - t * t * t, .01)), side = max(abs(m.y) - wide, 0.), dip = .3 * ss(1.4, 0., abs(m.y));
+  float over = length(vec2(length(q - a - ab * s), side)), down = length(vec2(length(q - b - bc * t), side));
+  return vec2(smin(over, down, 2.2) - .85 + dip * .5, over < down ? s * .4 : .4 + .6 * t);
+}
+float muzzle(vec3 v) {
+  float y = abs(v.y) - Pad.y;
+  if (Base.w > 3.5) {
+    vec3 q = vec3(v.x, max(y, 0.), v.z), a = vec3(10, 0, -6.8), ba = vec3(Pad.x, 0., Pad.z) - a;
+    float h = sat(dot(q - a, ba) / dot(ba, ba));
+    return smin(length(q - a - ba * h) - mix(8.4, Pad.w, h), length(q - vec3(Pad.x - .8, 0., Pad.z - 3.6)) - 3.8, 2.);
+  }
+  float d = length(vec3(v.x - Pad.x, y * (y < 0. ? .3 : 1.), v.z - Pad.z)) - Pad.w;
+  d = smin(d, length(v - Pad.xyz * vec3(1, 0, 1) - vec3(-.2, 0, -2.2)) - 3.5, 2.4);
+  return smin(d, tuft(v, vec3(13.4, 0, -.2), vec3(Pad.x + 4., 0., Pad.z + 3.4), 3.4, 1.9), 2.6);
+}
+float socket(vec3 v) {
+  vec3 q = vec3(v.x, abs(v.y), v.z) - Eye.xyz;
+  vec2 size = 1.13 * Eye.w * vec2(1., Gaze.z);
+  float e = (length(vec2(q.y * Gaze.x - q.x * Gaze.y, q.z) / size) - 1.) * size.y;
+  return max(e, -1.2 - q.x * Gaze.x - q.y * Gaze.y);
+}
+float face_at(vec3 v, float sk) {
+  if (D.w <= 0.) sk = smax(smin(sk, length(v - vec3(3, 0, 5.4)) - 12.6, 3.), 8. - length(v - vec3(24.8, 0, -.6)), 4.5);
+  float d = smin(sk, muzzle(v), U.w);
+  if (D.w > 0.) d = smin(d, cheek_fur(v), 2.);
+  if (Gaze.z > 0.) d = smax(d, -socket(v), .5);
+  return d;
+}
+float core(vec3 p) {
+  float d = cone(p, 0).x;
+  for (int i = 1; i < 4; i++) d = smin(d, cone(p, i).x, 5.);
+  d = smin(d, cone(p, 4).x, 10.);
+  vec3 v = in_head(p);
+  float h = skull(v);
+  vec4 e = ear(v);
+  h = smin(h > 24. ? h - 11. : smax(face_at(v, h), -ear_hole(e), 1.8), e.x, 2.4);
+  if (D.w > 0.) d = d > 17. ? d - 5. : smin(d, chest_fur(p), 1.6);
+  d = smin(d, h, D.w > 0. ? 3. : 6.);
+  if (F.w > 0. && h < 24.) {
+    vec3 m = at_mouth(v);
+    d = smax(smin(d, jaw(m), D.w > 0. ? 4. : 1.6), -hollow(m), .8);
+    if (L.w > 0.) d = min(d, tongue(m).x);
+  }
+  return d;
+}
+float map(vec3 p) {
+  vec4 ball = Q(5);
+  float d = length(p - ball.xyz) - ball.w;
+  if (d < 14.) d = core(p);
+  // Thighs, shoulders and the root of the tail first, then what hangs on those that are near.
+  int close = 0;
+  for (int j = 0; j < 5; j++) {
+    vec4 q = Q(j);
+    if (length(p - q.xyz) - q.w < max(d, 0.) + 11.) {
+      close |= 1 << j;
+      d = smin(d, cone(p, j < 4 ? 5 + j * 3 : 17).x, j < 4 ? 10. : 7.);
+    }
+  }
+  for (int k = 0; k < 4; k++) {
+    if ((close & (1 << k)) != 0) d = smin(d, smin(cone(p, 6 + k * 3).x, cone(p, 7 + k * 3).x, 2.), 2.2);
+  }
+  if ((close & 16) != 0) {
+    float tail = 1e3;
+    for (int i = 18; i < CONES; i++) tail = min(tail, cone(p, i).x);
+    d = smin(d, tail, 1.5);
+  }
+  return d;
+}
+vec2 limb(vec3 p, int j) {
+  int s = j < 4 ? 5 + j * 3 : 17, e = j < 4 ? s + 3 : CONES;
+  float d = 1e3, sum = 0., t = 0.;
+  for (int i = s; i < e; i++) {
+    vec2 c = cone(p, i);
+    float w = exp2(-max(c.x, -8.));
+    vec4 along = T(i);
+    d = min(d, c.x);
+    t += w * mix(along.x, along.y, c.y);
+    sum += w;
+  }
+  return vec2(d, t / max(sum, 1e-20));
+}
+
+vec3 rgb(float r, float g, float b) { return pow(vec3(r, g, b) / 255., vec3(2.2)); }
+float band(float x) { return ss(.26, .12, abs(fract(x) - .5)); }
+float blob(vec2 p, float r) { return ss(r + .08, r - .08, length(p)); }
+float lip(float l) { l = abs(l); return snout.w + 1.1 * l * l - .055 * sin(3.1416 * min(l / .27, 1.)); }
+
+vec3 paint(vec3 p, vec3 n) {
+  int kind = int(Base.w); // 0 points, 1 plain, 2 stripes, 3 white patches, 4 dog
+  float aa = 1.2 / view.z, c = core(p), m = 0., own = 0., groove = 0.;
+  for (int j = 0; j < 5; j++) {
+    vec4 q5 = Q(j);
+    if (length(p - q5.xyz) - q5.w > c + 3.5) continue;
+    vec2 b = limb(p, j);
+    float w = ss(3., -3., b.x - c), y = b.y, k = 0.;
+    bool leg = j < 4;
+    if (kind == 0) k = leg ? ss(.42, .8, y) : ss(.02, .2, y);
+    else if (kind == 2) k = leg ? band(y * 5.) * ss(.35, .5, y) * ss(.86, .8, y) : max(band(y * 6.), ss(.86, .92, y));
+    else if (kind == 3) k = leg ? ss(.66, .76, y) : ss(.84, .9, y);
+    else if (kind == 4) k = leg ? ss(.2, .4, y) : ss(.6, .8, y);
+    m = max(m, w * k);
+    own = max(own, w);
+    if (leg && y > .8) { // the grooves between the toes
+      int q = 7 + j * 3;
+      vec3 bq = B(q).xyz, v = p - bq, f = normalize(bq - A(q).xyz);
+      groove = max(groove, (1. - ss(.12, .42, abs(abs(dot(v, S.xyz)) - 1.75))) * ss(1.4, 3.2, dot(v, f)) * ss(3.4, 1.2, dot(v, D.xyz)) * w);
+    }
+  }
+  vec3 v = in_head(p);
+  vec4 e = ear(v);
+  float f = v.x / 20., l = v.y / 20., u = v.z / 20., face_skin = face_at(v, skull(v));
+  float on_ear = ss(1.4, -1.4, e.x - face_skin) * (1. - own);
+  if (F.w > 0.) face_skin = min(face_skin, jaw(at_mouth(v)));
+  float hd = ss(2.5, -1., face_skin - min(cone(p, 4).x, cone(p, 3).x) - 1.) * (1. - own);
+  float mound = ss(2., .4, muzzle(v)) * hd;
+  float up = dot(n, D.xyz), side = dot(n, S.xyz), dark = 0.;
+  vec3 col = mix(Base.rgb, Back.rgb, .55 * ss(.1, .95, up) * (1. - hd));
+  if (kind == 0) {
+    m = max(m, (1. - ss(.36, .92, length(vec2(l * 1.02, (u + .2) * .94)))) * ss(.05, .42, f) * hd);
+    m = max(m, on_ear * ss(.14, .4, e.y));
+  } else if (kind > 1) {
+    float s = 0., sum = 0., torso = (1. - own) * (1. - hd);
+    for (int i = 0; i < 4; i++) {
+      vec2 b = cone(p, i);
+      float w = exp2(-max(b.x, -8.));
+      s += w * (float(i) + b.y) / 4.;
+      sum += w;
+    }
+    s /= max(sum, 1e-20);
+    if (kind == 2) {
+      m = max(m, band(s * 5. + .15) * ss(-.45, .25, up) * torso);
+      float brow = ss(.1, .04, abs(abs(l) - .3)) * ss(.28, .42, u) + ss(.1, .04, abs(l)) * ss(.36, .5, u);
+      float cheek = ss(.07, .03, abs(abs(u + .2) - .13)) * ss(.62, .78, abs(l)) * ss(-.3, 0., f);
+      m = max(m, sat(brow * ss(.1, -.35, -f) + cheek) * hd);
+      dark = ss(1.12, .86, length(vec2(l / .48, (u + .46) / .28))) * ss(.3, .6, f) * mound;
+    } else if (kind == 3) {
+      float white = blob(vec2(l, u + .46) * 1.5, .44) * mound, blaze = ss(.1 + max(0., -u) * .3, .02, abs(l)) * ss(.55, .3, u);
+      m = max(m, max(white, blaze * hd) * ss(.2, .45, f));
+      m = max(m, max(ss(.3, .55, dot(n, cross(S.xyz, D.xyz)) - side * side * .9) * ss(.4, .7, s), ss(-.45, -.75, up) * ss(.95, .8, s)) * torso);
+    } else {
+      float jag = .05 * abs(fract(l * 5.) - .5) * ss(.5, .7, abs(l));
+      float cheeks = ss(1.05, .95, length(vec2(l / 1.3, max(0., u + .42 + jag) / .47)));
+      float wide = .05 + .5 * max(0., .06 - u) + .16 * max(0., u - .3);
+      float blaze = ss(wide + .05, wide - .03, abs(l)) * ss(.95, .75, u);
+      float front = max(ss(.05, .45, dot(n, cross(S.xyz, D.xyz)) * ss(.3, .8, s) - up), ss(1.6, .4, chest_fur(p) - c));
+      m = max(m, sat(max(cheeks, blaze) * ss(-.3, -.1, f) * hd + front * torso));
+    }
+  }
+  col = mix(mix(mix(col, Mark.rgb, m), Second.rgb, dark), Toes.rgb, groove * .75);
+  col = mix(col, Inner.rgb * 1.35, ss(-.1, -.6, e.z / Ear2.w) * ss(.97, .75, e.y) * max(on_ear * ss(.4, -.4, e.w), ss(0., -1.6, e.w) * ss(0., .06, e.y)) * (1. - own));
+
+  if (hd > .4 && f > .1) {
+    float px = aa / 20. * 1.4;
+    float my = u - snout.w, shut = ss(.3, .05, F.w);
+    float mouth = (1. - ss(.008, .008 + px * 1.6, abs(l))) * ss(snout.x - snout.z + .007, snout.x - snout.z - .003, u) * ss(snout.w - .01, snout.w + .01, u);
+    if (Base.w > 3.5) {
+      mouth = max(mouth, (1. - ss(.012, .012 + px * 1.6, abs(u - lip(l)))) * ss(.31, .29, abs(l)) * shut);
+    } else {
+      col *= 1. + .22 * ss(1., .2, length(vec2(l / .46, (u + .4) / .32)));
+      float arc = abs(length(vec2(abs(l) - .078, my - .018)) - .078);
+      mouth = max(mouth, (1. - ss(.01, .01 + px * 1.6, arc)) * ss(.03, 0., my) * shut);
+      vec2 nn = vec2(l, u - snout.x) / snout.yz;
+      col = mix(col, Nose.rgb * mix(.45, 1., ss(-.6, .9, nn.y)), ss(1. + px * 1.2 / snout.y, 1., length(vec2(nn.x * (1. + .38 * max(0., -nn.y)), nn.y))));
+    }
+    col = mix(col, Line.rgb, mouth * .9);
+    if (F.w > 0.) {
+      vec3 b = at_mouth(v);
+      float low = b.z / low_lip();
+      vec3 inside = mix(rgb(120., 34., 46.), rgb(244., 128., 142.), L.w > 0. ? 0. : ss(.45, .62, low - .02 * b.y * b.y));
+      col = mix(col, inside, ss(.55, .2, hollow(b)));
+      if (L.w > 0.) {
+        vec2 lick = tongue(b);
+        vec3 pink = mix(rgb(236., 112., 128.), rgb(252., 134., 148.), ss(.1, .6, lick.y));
+        col = mix(col, pink * mix(.8, 1., ss(.1, .7, abs(b.y))), ss(.4, .15, lick.x));
+      }
+    }
+  }
+  return col;
+}
+
+vec3 local(vec3 v) { return vec3(v.x * face.x + v.y * face.y, -v.x * face.y + v.y * face.x, v.z); }
+
+// The shadow on the ground is soft as it is, so the samples of one pixel share it.
+float ground = -1.;
+vec2 seg_shadow(vec2 p, vec4 a, vec4 b, vec2 lean) {
+  float ha = max(a.z, 0.), hb = max(b.z, 0.);
+  vec2 pa = a.xy - lean * ha, pb = b.xy - lean * hb;
+  vec2 ba = pb - pa;
+  float t = sat(dot(p - pa, ba) / max(dot(ba, ba), 1e-4));
+  return vec2(length(p - pa - ba * t) - mix(a.w, b.w, t), mix(ha, hb, t));
+}
+float ground_shadow(vec3 g) {
+  vec2 lean = local(vec3(-.5, -.1, 1)).xy;
+  vec2 p = g.xy;
+  float thrown = 0., contact = 0.;
+  for (int i = 0; i < 5; i++) {
+    vec4 a = A(i), b = B(i);
+    vec2 s = seg_shadow(p, a, b, lean);
+    float soft = 3. + s.y * .09;
+    thrown = max(thrown, ss(soft, -soft, s.x));
+    if (i < 4) {
+      vec2 c = seg_shadow(p, a, b, vec2(0));
+      contact = max(contact, ss(9., -6., c.x) * ss(18., 4., c.y));
+    }
+  }
+  vec2 hd = seg_shadow(p, B(4), vec4(H.xyz, Skull.w), lean);
+  float sh = 3. + hd.y * .09;
+  thrown = max(thrown, ss(sh, -sh, hd.x));
+  for (int j = 0; j < 4; j++) {
+    int s0 = 5 + j * 3;
+    vec4 knee = B(s0), ankle = B(s0 + 1), toe = B(s0 + 2);
+    vec2 u = seg_shadow(p, A(s0), knee, lean);
+    vec2 l = seg_shadow(p, knee, toe, lean);
+    float su = 3. + u.y * .09, sl = 3. + l.y * .09;
+    thrown = max(thrown, max(ss(su, -su, u.x), ss(sl, -sl, l.x)));
+    vec2 c = seg_shadow(p, ankle, toe, vec2(0));
+    contact = max(contact, ss(9., -6., c.x) * ss(16., 4., c.y));
+  }
+  for (int k = 0; k < 4; k++) {
+    vec2 tl = seg_shadow(p, A(17 + k * 4), B(20 + k * 4), lean);
+    float st = 3. + tl.y * .09;
+    thrown = max(thrown, ss(st, -st, tl.x));
+  }
+  float x = dot(g, local(vec3(1, 0, 0)));
+  return max(.3 * contact, .2 * thrown * ss(73., 58., x));
+}
+
+// The body. depth = how deep the skin is, very far when the ray misses. Walking the ray and looking around at its end share
+// the one place that calls map(), so the compiled shader stays small.
+vec4 body(vec3 ro, vec3 dir, out float depth) {
+  float near = clamp(.12 / view.z, .02, .1), dm = 1e3, tm = 20.;
+  vec3 oc = ro - hull.xyz;
+  float hb = dot(oc, dir), disc = hb * hb - (dot(oc, oc) - hull.w * hull.w);
+  float t = 20., t_end = -1.;
+  if (disc > 0.) t_end = min(155., -hb + sqrt(disc));
+  int stage = 0, stp = 0;
+  float cov = 0., shadow = 0.;
+  vec3 g = ro + dir * (-ro.z / dir.z);
+  bool need_shadow = dot(g, local(vec3(0, 1, 0))) < H.w;
+  vec3 p = vec3(0), n = vec3(0);
+  float ao = 0.;
+  depth = 1e3;
+
+  if (t > t_end) {
+    if (!need_shadow) return vec4(0);
+    if (ground < 0.) ground = ground_shadow(g);
+    return vec4(0, 0, 0, ground);
+  }
+
+  for (int iter = 0; iter < 136; iter++) {
+    vec3 q, e = vec3(0);
+    if (stage == 0) {
+      q = ro + dir * t;
+    } else {
+      e = .5773 * (2. * vec3(float(((stp + 3) >> 1) & 1), float((stp >> 1) & 1), float(stp & 1)) - 1.);
+      q = stp < 4 ? p + e * .24 : (stp == 4 ? p + n * 6. : p + n * 2.2);
+    }
+
+    float d = map(q);
+
+    if (stage == 0) {
+      if (d < dm) { dm = d; tm = t; }
+      stp++;
+      if (d < near || stp >= 128) t = t_end + 1.;
+      else t += d * .96;
+      if (t > t_end) {
+        depth = dm <= near ? tm : 1e3;
+        cov = dm <= near ? 1. : sat(.75 - dm * view.z);
+        if (cov < 1. && need_shadow) {
+          if (ground < 0.) ground = ground_shadow(g);
+          shadow = ground;
+        }
+        if (cov <= 0.) return vec4(0, 0, 0, shadow);
+        p = ro + dir * tm;
+        stage = 1;
+        stp = 0;
+      }
+    } else {
+      if (stp < 4) {
+        n += e * d;
+        if (stp == 3) n = normalize(n);
+      } else if (stp == 4) {
+        ao += sat(d / 6.) * .55;
+      } else {
+        ao += sat(d / 2.2) * .45;
+        break;
+      }
+      stp++;
+    }
+  }
+
+  vec3 key = normalize(local(KEY));
+  vec3 col = paint(p, n);
+  float nk = dot(n, key), sky = n.z * .5 + .5, rim = pow(sat(1. + dot(n, dir)), 3.);
+  if (view.w < .5) {
+    vec3 light = vec3(1, .965, .91) * (.7 * sat(nk * .5 + .5)) + vec3(.40, .44, .53) * (.3 + .7 * sky) * ao;
+    light *= mix(vec3(.74, .64, .60), vec3(1), ao);
+    col = col * light + (col * .7 + .05) * rim * .3 * sky * ao;
+  } else {
+    float lit = min(ss(-.1, -.02, nk), mix(.35, 1., ss(.22, .52, ao)));
+    col *= mix(vec3(.76, .69, .70), vec3(1), lit);
+  }
+  col = pow(sat(col), vec3(1. / 2.2));
+  return vec4(col * cov, cov + shadow * (1. - cov));
+}
+
+bool bead(vec3 q, vec3 dir, vec3 x, vec3 y, vec3 z, vec3 size, out vec3 at, out float t) {
+  vec3 a = vec3(dot(q, x), dot(q, y), dot(q, z)) / size, b = vec3(dot(dir, x), dot(dir, y), dot(dir, z)) / size;
+  float bb = dot(b, b), ab = dot(a, b), root = ab * ab - bb * (dot(a, a) - 1.);
+  t = (-ab - sqrt(max(root, 0.))) / bb;
+  at = a + b * t;
+  return root > 0.;
+}
+
+vec4 eyes(vec4 pixel, vec3 ro, vec3 dir, float depth) {
+  float fw = 1.68 / (Eye.w * view.z), open = face.z, big = Eye.w * 1.27;
+  int mode = int(face.w);
+  for (int i = 0; i < 2; i++) {
+    float s = float(i * 2 - 1);
+    vec3 o = F.xyz * Gaze.x + L.xyz * (Gaze.y * s), w = L.xyz * (Gaze.x * s) - F.xyz * Gaze.y;
+    vec3 q = ro - H.xyz - F.xyz * Eye.x - L.xyz * (Eye.y * s) - U.xyz * Eye.z + o * 1.6;
+    vec3 at;
+    float t;
+    if (!bead(q, dir, o, w, U.xyz, vec3(2.6, big, big), at, t)) continue;
+    float seen = ss(2., 1.2, t - depth) * ss(7., 5., depth - t) * ss(0., .1, at.x) * ss(-.02, -.2, dot(dir, o));
+    if (seen <= 0.) continue;
+    float x = at.y * big / Eye.w, y = at.z * big / Eye.w;
+    bool dog = Base.w > 3.5, dark = dog && Base.r < .2;
+    vec3 col = dark ? Toes.rgb : Line.rgb;
+    float alpha;
+    if (mode == 1 || mode == 2 || open < .3) {
+      float v = mode == 2 ? -y : y;
+      alpha = (1. - ss(.1, .1 + fw, abs(length(vec2(x, v - .6)) - 1.))) * ss(.14, 0., v);
+    } else if (mode == 3) { // dizzy spirals
+      float r = length(vec2(x, y)), turn = atan(y, x) / 6.28318 * s + fract(face.w) * 4.;
+      alpha = ss(1.13 + fw, 1.13, r);
+      col = mix(rgb(22., 13., 12.), rgb(236., 246., 252.), ss(1. + fw, 1., r));
+      col = mix(col, rgb(38., 98., 170.), ss(1. + fw, 1., r) * ss(.38, .38 + fw * 2., abs(fract(r * 1.7 - turn) - .5) * 2.));
+    } else {
+      vec3 v = -vec3(dot(dir, w), dot(dir, U.xyz), dot(dir, o));
+      vec2 e = vec2(dog ? x * 1.08 : x, y / open);
+      float r = length(e);
+      float tiny = ss(.16, .36, fw), fine = ss(.34, .12, fw);
+      vec2 lit = vec2(-.66 * s, .75);
+      vec2 deep = e - v.xy / max(v.z, .45) * .1 * sat(1. - r * r);
+      float far = length(deep), turn = atan(deep.y, deep.x);
+      col = mix(IrisTop.rgb, IrisBottom.rgb, dog ? ss(.8, -.7, deep.y) : ss(.8, -.85, deep.y));
+      col *= 1. + .9 * ss(-.1, 1., dot(deep, -lit)) * ss(.45, .8, far) + .12 * tiny;
+      col *= 1. + .05 * fine * ss(.3, .55, far) * ss(1., .8, far) * (sin(turn * 23. + sin(turn * 7.) * 2.) * .6 + sin(turn * 41.) * .4);
+      col *= mix(1., .45, ss(dog ? .7 : .8, 1.02, r) * (1. - tiny));
+      vec3 iris = col;
+      float hole = dog ? mix(.67, .6, tiny) : .76;
+      col = mix(col, rgb(9., 8., 12.), ss(1.05 + fw * .6 / hole, .95 - fw * .4 / hole, far / hole));
+      col *= mix(1., mix(.42, .7, tiny), ss(.15, 1., e.y + .12 * x * x)) * mix(.72, 1.08, sat(dot(normalize(vec3(e * .75, 1)), vec3(-.4 * s, .7, .6)) * .7 + .4));
+      col += (iris * .5 + vec3(.03, .035, .045)) * ss(.45, 1., r) * ss(-.1, .9, dot(e, lit)) * open;
+      col += vec3(.028, .036, .05) * ss(-.02, .5, e.y + .22 * e.x * e.x) * ss(1., .8, r) * open * (1. - tiny);
+      vec2 upper = mix(vec2(-.27, .31), vec2(-.24, .3), tiny), lower = vec2(.29, -.35), flip = vec2(s, 1.);
+      float soft = fw * .38 + .035, r1 = mix(.33, .36, tiny), r2 = .17;
+      float shine = max(ss(r1 + soft, r1 - soft, length(e - upper * flip)), .92 * ss(r2 + soft, r2 - soft, length(e - lower * flip)) * ss(.25, .21, fw));
+      col = mix(col, vec3(1, .99, .97), open * shine);
+      if (dog) {
+        alpha = ss(1. + fw, 1., r);
+        float shade = dark ? .85 * ss(1.24, 1.08, r) : .38 * ss(1.26, .95, r);
+        col = mix(dark ? Mark.rgb * .62 : vec3(0), col, alpha / max(alpha + shade * (1. - alpha), 1e-3));
+        alpha += shade * (1. - alpha);
+      } else {
+        alpha = ss(1.13 + fw, 1.13, r);
+        col = mix(rgb(22., 13., 12.), col, ss(1.045 + fw, 1., length(e + vec2(0, .05))));
+      }
+    }
+    pixel = mix(pixel, vec4(pow(sat(col), vec3(1. / 2.2)), 1), alpha * seen);
+  }
+  return pixel;
+}
+
+vec4 snout_beads(vec4 pixel, vec3 ro, vec3 dir, float depth) {
+  vec3 q = ro - H.xyz, at;
+  float t;
+  if (bead(q - F.xyz * (Pad.x + Pad.w * .8) - U.xyz * (snout.x * 20.), dir, F.xyz, L.xyz, U.xyz, vec3(2., snout.yz * 20.), at, t)) {
+    vec3 col = mix(Nose.rgb * mix(.5, 1.3, ss(-.6, .9, at.z)), vec3(1), .75 * ss(.34, .16, length(at.yz * vec2(1, 1.5) - vec2(.12, .75))));
+    pixel = mix(pixel, vec4(pow(sat(col), vec3(1. / 2.2)), 1), ss(1.6, .8, t - depth));
+  }
+  return pixel;
+}
+
+const vec3 KEYBOARD = vec3(8.5, 23, 1.5);
+float keyboard_at(vec3 p) {
+  vec3 q = abs(p) - KEYBOARD + 1.2;
+  return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - 1.2;
+}
+vec4 keyboard(vec4 pixel, vec3 ro, vec3 dir, float depth) {
+  vec3 g = ro - dir * (ro.z / dir.z) - vec3(desk.y, 0, 0);
+  vec2 rim = abs(g.xy) - KEYBOARD.xy * desk.x + 2.;
+  pixel.a += (1. - pixel.a) * .3 * ss(4., -2., length(max(rim, 0.)) + min(max(rim.x, rim.y), 0.) - 2.) * desk.x;
+
+  float s = sin(.32), c = cos(.32);
+  vec3 x = vec3(c, 0, -s), z = vec3(s, 0, c), q = (ro - vec3(desk.y, 0, 4.3 * desk.x)) / desk.x;
+  vec3 o = vec3(dot(q, x), q.y, dot(q, z)), v = vec3(dot(dir, x), dir.y, dot(dir, z));
+  vec3 kbox = KEYBOARD + .15;
+  vec3 inv_v = 1. / mix(v, mix(vec3(1e-6), vec3(-1e-6), lessThan(v, vec3(0))), lessThan(abs(v), vec3(1e-6)));
+  vec3 t0 = (-kbox - o) * inv_v, t1 = (kbox - o) * inv_v;
+  float t_near = max(max(min(t0.x, t1.x), min(t0.y, t1.y)), min(t0.z, t1.z));
+  float t_far = min(min(max(t0.x, t1.x), max(t0.y, t1.y)), max(t0.z, t1.z));
+  if (t_far < max(t_near, 0.) || (pixel.a >= .999 && t_near * desk.x >= depth)) return pixel;
+  float t = max(-dot(o, v) - 20., 0.), d = 1.;
+  for (int i = 0; i < 24; i++) {
+    if (d <= .02 || t >= 200.) break;
+    d = keyboard_at(o + v * t);
+    t += d;
+  }
+  if (d > .1) return pixel;
+  vec3 p = o + v * t, col = rgb(74., 66., 88.);
+  if (p.z > KEYBOARD.z - .3) {
+    vec2 cell = vec2((p.x + 7.4) / 3.7, (p.y + 21.45) / 3.9);
+    vec2 id = floor(cell), at = fract(cell) - .5;
+    float wide = 0.;
+    if (id.x == 0. && id.y > 2. && id.y < 8.) {
+      at.y = cell.y - 5.5;
+      wide = 2.;
+    }
+    if (cell.x > 0. && cell.y > 0. && cell.x < 4. && cell.y < 11.) {
+      float soft = .3 / (view.z * desk.x), e = max(abs(at.x) - .38, abs(at.y) - .4 - wide);
+      vec3 cap = rgb(250., 244., 236.);
+      if (id.x == 0. && wide > 0.) cap = rgb(255., 176., 186.);
+      else if (id.x == 3. && id.y == 0.) cap = rgb(134., 200., 240.);
+      else if (id.x == 1. && id.y == 10.) cap = rgb(255., 214., 120.);
+      col = mix(col, cap, ss(soft * .5, -soft * .5, e));
+    }
+  } else {
+    col *= .72;
+  }
+  vec4 board = vec4(pow(col, vec3(1. / 2.2)), 1);
+  return t * desk.x < depth ? board : pixel + board * (1. - pixel.a);
+}
+
+vec4 pet(vec2 uv) {
+  bool in_cat = all(greaterThanEqual(uv, clip_box.xy)) && all(lessThanEqual(uv, clip_box.zw));
+  if (!in_cat && desk.x <= 0.) return vec4(0);
+  vec3 mid = vec3(0, 0, 34), dir = local(vec3(0, CP, -SP)), right = local(vec3(1, 0, 0)), top = local(vec3(0, SP, CP));
+  vec3 ro = mid + right * uv.x + top * uv.y - dir * 80.;
+  float depth = 1e3, a = 0.;
+  vec4 pixel = vec4(0);
+  if (in_cat) {
+    pixel = body(ro, dir, depth);
+    pixel = eyes(pixel, ro, dir, depth);
+    if (Base.w > 3.5) pixel = snout_beads(pixel, ro, dir, depth);
+  }
+  if (desk.x > 0.) pixel = keyboard(pixel, ro, dir, depth);
+  if (in_cat && all(greaterThanEqual(uv, hair_box.xy)) && all(lessThanEqual(uv, hair_box.zw))) {
+    for (int i = 0; i < 6; i++) {
+      vec3 p0 = hair(i * 3).xyz - mid, p1 = hair(i * 3 + 1).xyz - mid, p2 = hair(i * 3 + 2).xyz - mid, from = p0;
+      vec3 bend = 2. * p1 - (p0 + p2) * .5;
+      for (int j = 1; j <= 6; j++) {
+        float s = float(j) / 6.;
+        vec3 to = mix(mix(p0, bend, s), mix(bend, p2, s), s);
+        vec2 q = vec2(dot(from, right), dot(from, top)), e = vec2(dot(to, right), dot(to, top)) - q;
+        float h = sat(dot(uv - q, e) / max(dot(e, e), 1e-4)), along = (float(j) - 1. + h) / 6.;
+        float wide = max(.34 * (1. - .6 * along) * view.z, .62);
+        float cover = sat(wide + .5 - length(uv - q - e * h) * view.z) * (1. - .45 * along * along);
+        if (80. + dot(mix(from, to, h), dir) < depth + 1.2) a = max(a, cover);
+        from = to;
+      }
+    }
+  }
+  return mix(pixel, vec4(pow(Whisker.rgb, vec3(1. / 2.2)), 1), a);
+}
+
+float stroke(vec2 p, vec2 a, vec2 b) {
+  vec2 e = b - a;
+  return length(p - a - e * sat(dot(p - a, e) / dot(e, e)));
+}
+vec4 ink(vec4 pixel, float d, float wide, float rim, float alpha) {
+  float a = sat(wide + rim + .5 - d) * alpha;
+  return pixel * (1. - a) + vec4(mix(vec3(1), vec3(.24, .19, .26), sat(wide + .5 - d)) * a, a);
+}
+float heart_at(vec2 p) {
+  p = vec2(abs(p.x) * .6, p.y * .6 + .55);
+  if (p.x + p.y > 1.) return (length(p - vec2(.25, .75)) - .35355) / .6;
+  vec2 a = p - vec2(0, 1), b = p - .5 * max(p.x + p.y, 0.);
+  return sqrt(min(dot(a, a), dot(b, b))) * sign(p.x - p.y) / .6;
+}
+float star_at(vec2 p) {
+  const vec2 k = vec2(.809017, -.587785);
+  p.x = abs(p.x);
+  p -= 2. * max(dot(k, p), 0.) * k;
+  p -= 2. * max(dot(vec2(-k.x, k.y), p), 0.) * vec2(-k.x, k.y);
+  p = vec2(abs(p.x), p.y - 1.);
+  vec2 e = .5 * vec2(-k.y, k.x) - vec2(0, 1);
+  return length(p - e * sat(dot(p, e) / dot(e, e))) * sign(p.y * e.x - p.x * e.y);
+}
+
+vec4 shade(vec2 at) {
+  vec2 uv = vec2(at.x - view.x * .5, view.y * .5 - at.y) / view.z;
+  vec4 pixel = pet(uv);
+  for (int n = 0; n < 6; n++) {
+    vec4 one = charms(n);
+    if (one.w == 0.) continue;
+    bool star = desk.z > 0.;
+    float r = max(one.z * view.z, star ? 6.8 : 7.2), rim = max(.55 * view.z, 1.1);
+    vec2 p = (uv - one.xy) * view.z / r;
+    if (dot(p, p) > 3.) continue;
+    float turn = star ? .35 * sin(one.x * .3) : 0., s = sin(turn), c = cos(turn);
+    p = vec2(p.x * c - p.y * s, p.x * s + p.y * c);
+    float d = (star ? star_at(p) : heart_at(p)) * r, a = sat(rim + .5 - d) * abs(one.w);
+    vec3 fill = star ? vec3(1, .8, .25) : vec3(.95, .33, .44), edge = star ? vec3(.55, .33, .08) : vec3(.59, .13, .24);
+    if (!star && r > 12.) fill = mix(fill, vec3(1, .92, .93), sat(.5 - (length(p - vec2(-.42, .38)) - .17) * r));
+    vec4 dab = vec4(mix(edge, fill, sat(.5 - d)) * a, a);
+    pixel = one.w < 0. ? pixel + dab * (1. - pixel.a) : pixel * (1. - a) + dab;
+  }
+  if (dot_at.z > 0.) {
+    float d = length(uv - dot_at.xy) - dot_at.z;
+    float a = sat(.5 - (d - dot_at.w) * view.z);
+    pixel += vec4(vec3((1. - sat(.5 - d * view.z)) * a), a) * (1. - pixel.a);
+  }
+  for (int i = 0; i < 3; i++) {
+    vec4 z = zzz(i);
+    if (z.w <= 0.) continue;
+    vec2 p = (uv - z.xy) / z.z, c = vec2(.36, .42);
+    p = vec2(p.x + p.y * .12, p.y - p.x * .12);
+    float d = min(min(stroke(p, vec2(-c.x, c.y), c), stroke(p, c, -c)), stroke(p, -c, vec2(c.x, -c.y))) * z.z * view.z;
+    pixel = ink(pixel, d, max(.1 * z.z * view.z, .7), max(.09 * z.z * view.z, .9), z.w);
+  }
+  if (sparks.z > 0.) {
+    float d = 1e3, near = 11. + 7. * sparks.z, far = near + 6.5 * (1. - .6 * sparks.z);
+    for (int j = 0; j < 5; j++) {
+      float turn = sparks.w + (float(j) - 2.) * .46, s = sin(turn), c = cos(turn);
+      d = min(d, stroke(uv - sparks.xy, vec2(c, s) * near, vec2(c, s) * far));
+    }
+    pixel = ink(pixel, d * view.z, max(.85 * view.z, .7), max(.7 * view.z, .8), ss(1., .45, sparks.z));
+  }
+  return pixel;
+}
+
+void main() {
+  H = N(105); F = N(106); L = N(107); U = N(108); D = N(109); S = N(110);
+  Skull = N(111); Pad = N(112); Eye = N(113); Gaze = N(114); Ear0 = N(115); Ear1 = N(116); Ear2 = N(117);
+  clip_box = N(118); view = N(119); face = N(120);
+  Base = N(121); Back = N(122); Mark = N(123); Second = N(124); Toes = N(125); Inner = N(126);
+  IrisTop = N(127); IrisBottom = N(128); Nose = N(129); Line = N(130); Whisker = N(131); snout = N(132);
+  sparks = N(154); dot_at = N(155); desk = N(156); hull = N(163); hair_box = N(164);
+
+  // Upstream counts pixels from the top.
+  vec2 at = vec2(gl_FragCoord.x, view.y * .5 - gl_FragCoord.y) * 2.;
+  ivec2 me = ivec2(gl_FragCoord.xy);
+  vec4 sum = vec4(0);
+  int from = 0, to = 1;
+  if (pass == 2) {
+    sum = texelFetch(First, me, 0);
+    vec4 x = texelFetch(First, me + ivec2(1, 0), 0), x0 = texelFetch(First, max(me - ivec2(1, 0), ivec2(0)), 0);
+    vec4 y = texelFetch(First, me + ivec2(0, 1), 0), y0 = texelFetch(First, max(me - ivec2(0, 1), ivec2(0)), 0);
+    vec4 change = max(abs(x - sum), abs(x0 - sum)) + max(abs(y - sum), abs(y0 - sum));
+    if (all(lessThan(change, vec4(.03)))) { colour = sum; return; }
+    from = 1;
+    to = 4;
+  }
+  for (int i = from; i < to; i++) {
+    vec2 spot = pass == 0 ? vec2(0) : i == 0 ? vec2(-.5, -.5) : i == 1 ? vec2(.5, .5) : i == 2 ? vec2(.5, -.5) : vec2(-.5, .5);
+    sum += shade(at + spot);
+  }
+  colour = pass == 2 ? sum * .25 : sum;
+}`;
+
+  const NUMBERS = 166; // texels the shader reads
+
+  // One drawing surface for all plush pets of a page. draw() gives a canvas and where in it the picture is.
+  class PlushPainter {
+    constructor(makeCanvas) {
+      this.canvas = makeCanvas();
+      const gl = this.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' });
+      this.gl = gl;
+      this.ready = false;
+      this.failed = !gl;
+      if (!gl) return;
+      this.canvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        this.ready = false;
+      });
+      this.canvas.addEventListener('webglcontextrestored', () => this.start());
+      this.start();
+    }
+
+    start() {
+      const gl = this.gl;
+      // Compiling takes a moment on some computers. With this extension the page goes on meanwhile.
+      this.later = gl.getExtension('KHR_parallel_shader_compile');
+      const make = (type, text) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, text);
+        gl.compileShader(s);
+        return s;
+      };
+      this.parts = [make(gl.VERTEX_SHADER, VERTEX), make(gl.FRAGMENT_SHADER, FRAGMENT)];
+      this.program = gl.createProgram();
+      for (const s of this.parts) gl.attachShader(this.program, s);
+      gl.linkProgram(this.program);
+      this.ready = false;
+      this.linked = false;
+    }
+
+    // True once there is something to draw with.
+    check() {
+      if (this.ready || this.failed) return this.ready;
+      const gl = this.gl;
+      if (gl.isContextLost()) return false;
+      if (this.later && !gl.getProgramParameter(this.program, this.later.COMPLETION_STATUS_KHR)) return false;
+      if (!gl.getProgramParameter(this.program, gl.LINK_STATUS)) {
+        this.failed = true;
+        this.why = this.parts.map((s) => gl.getShaderInfoLog(s)).join('\n') + gl.getProgramInfoLog(this.program);
+        console.error('The plush pets cannot be drawn here:', this.why);
+        return false;
+      }
+      const sampler = (name, unit) => gl.uniform1i(gl.getUniformLocation(this.program, name), unit);
+      gl.useProgram(this.program);
+      sampler('Cat', 0);
+      sampler('First', 1);
+      this.pass = gl.getUniformLocation(this.program, 'pass');
+      const texture = (unit) => {
+        const t = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+        for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+        return t;
+      };
+      this.bones = texture(0);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, NUMBERS, 1, 0, gl.RGBA, gl.FLOAT, null);
+      this.first = texture(1);
+      this.firstSize = [0, 0];
+      this.target = gl.createFramebuffer();
+      gl.bindVertexArray(gl.createVertexArray());
+      gl.disable(gl.BLEND);
+      this.ready = true;
+      return true;
+    }
+
+    // numbers = Float32Array with the skeleton. Returns null while the shader is not there yet.
+    draw(numbers, w, h) {
+      if (!this.check()) return null;
+      const gl = this.gl;
+      if (this.canvas.width < w || this.canvas.height < h) {
+        this.canvas.width = Math.max(this.canvas.width, w);
+        this.canvas.height = Math.max(this.canvas.height, h);
+      }
+      const one = (pass, target) => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+        gl.viewport(0, 0, w, h);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform1i(this.pass, pass);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      };
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.bones);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NUMBERS, 1, gl.RGBA, gl.FLOAT, numbers);
+      gl.clearColor(0, 0, 0, 0);
+      const fast = numbers[156 * 4 + 3] > 0.5;
+      if (fast) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.first);
+        one(0, null);
+      } else {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.first);
+        if (this.firstSize[0] !== w || this.firstSize[1] !== h) {
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.first, 0);
+          this.firstSize = [w, h];
+        }
+        // A texture may not be read and written at once: while the first pass fills it, another one is bound.
+        gl.bindTexture(gl.TEXTURE_2D, this.bones);
+        one(1, this.target);
+        gl.bindTexture(gl.TEXTURE_2D, this.first);
+        one(2, null);
+      }
+      return { canvas: this.canvas, x: 0, y: this.canvas.height - h, w, h };
+    }
+  }
+
+  globalScope.PlushPainter = PlushPainter;
+  globalScope.PLUSH_SHADER = { VERTEX, FRAGMENT, NUMBERS };
+})(typeof window !== 'undefined' ? window : globalThis);
