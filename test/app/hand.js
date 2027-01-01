@@ -2,8 +2,7 @@
 
 // Starts a film that fills the screen. stop() ends it.
 exports.film = () => {
-  const p = require('child_process').spawn(process.execPath, [require('path').join(__dirname, 'film.js')], { stdio: ['pipe', 'pipe', 'ignore'] });
-  p.stdout.resume();
+  const p = require('child_process').spawn(process.execPath, [require('path').join(__dirname, 'film.js')], { stdio: 'ignore' });
   return { stop: () => p.kill() };
 };
 

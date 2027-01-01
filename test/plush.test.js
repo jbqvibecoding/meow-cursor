@@ -3,17 +3,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadPets, script } = require('./load');
 
-// As much of WebGL2 as the painter uses. Every sample takes so many milliseconds; the clock tells a picture later.
-function card({ sample, renderer = 'ANGLE (Intel, Intel(R) UHD Graphics 620)' }) {
+// As much of WebGL2 as the painter uses. Every sample takes so many milliseconds; the clock tells a picture later. Without a
+// clock one has to wait for the picture, and time goes by.
+let now = 0;
+function card({ sample, timed = true, renderer = 'ANGLE (Intel, Intel(R) UHD Graphics 620)' }) {
   const info = { UNMASKED_RENDERER_WEBGL: 'renderer' }, clock = { TIME_ELAPSED_EXT: 'elapsed', GPU_DISJOINT_EXT: 'disjoint' };
-  let port = [0, 0], running = null, passes = 0;
+  let port = [0, 0], running = null, passes = 0, todo = 0;
   const done = [], gl = new Proxy({
-    getExtension: (name) => (name === 'WEBGL_debug_renderer_info' ? info : name === 'EXT_disjoint_timer_query_webgl2' ? clock : null),
+    getExtension: (name) => (name === 'WEBGL_debug_renderer_info' ? info : timed && name === 'EXT_disjoint_timer_query_webgl2' ? clock : null),
     getParameter: (what) => (what === 'renderer' ? renderer : false),
     getProgramParameter: () => true,
     isContextLost: () => false,
     viewport: (_x, _y, w, h) => (port = [w, h]),
-    drawArrays: () => passes++,
+    drawArrays: () => (passes++, (todo += port[0] * port[1] * sample * (passes > 1 ? 2 : 1))), // the second pass has two samples
+    readPixels: () => ((now += todo), (todo = 0), (passes = 0)),
     createQuery: () => ({}),
     beginQuery: (_t, q) => ((running = q), (passes = 0)),
     endQuery: () => done.push(Object.assign(running, { ns: port[0] * port[1] * (passes > 1 ? 3 : 1) * sample * 1e6 })),
@@ -51,6 +54,17 @@ test('a fast graphics card draws every plush pet at its best, a slow one a simpl
   const none = painter({ sample: 1.5e-3, renderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)' })(107, 101);
   assert.deepEqual([none.simple, none.size], [true, 0.7]);
   assert.ok(none.work > 2 * 7 && none.work < 2 * 9, `the processor does it, on several cores at once: ${none.work}`);
+});
+
+test('without a clock it finds out by waiting for a picture now and then', async (t) => {
+  await loadPets();
+  script('pets/puwpet-shader.js');
+  t.mock.method(performance, 'now', () => now);
+  const none = painter({ sample: 1.5e-3, timed: false, renderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)' })(107, 101);
+  assert.deepEqual([none.simple, none.size], [true, 0.7]);
+  assert.ok(none.work > 2 * 7 && none.work < 2 * 9, `it takes ${none.work} ms`);
+  const fast = painter({ sample: 2e-5, timed: false })(213, 202);
+  assert.deepEqual([fast.simple, fast.size], [false, 1]);
 });
 
 test('a picture that is much work for the graphics card comes less often', async () => {

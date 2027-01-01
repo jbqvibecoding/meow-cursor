@@ -707,8 +707,9 @@ void main() {
       const gl = this.gl;
       // Compiling takes a moment on some computers. With this extension the page goes on meanwhile.
       this.later = gl.getExtension('KHR_parallel_shader_compile');
-      this.clock = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+      this.clock = gl.getExtension('EXT_disjoint_timer_query_webgl2'); // not every computer has one
       this.waiting = [];
+      this.drawn = 0;
       const info = gl.getExtension('WEBGL_debug_renderer_info');
       this.threads = /swiftshader|llvmpipe|basic render/i.test(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '') ? 2 : 1; // then it keeps several cores busy
       const make = (type, text) => {
@@ -776,8 +777,11 @@ void main() {
         const { query, samples } = this.waiting.shift();
         const pace = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6 / samples;
         gl.deleteQuery(query);
-        if (!gl.getParameter(this.clock.GPU_DISJOINT_EXT)) this.pace += (pace - this.pace) * (this.pace ? 0.15 : 1);
+        if (!gl.getParameter(this.clock.GPU_DISJOINT_EXT)) this.hear(pace, 0.15);
       }
+    }
+    hear(pace, weight) {
+      this.pace += (pace - this.pace) * (this.pace ? weight : 1);
     }
 
     // numbers = Float32Array with the skeleton. Returns null while the shader is not there yet.
@@ -800,8 +804,12 @@ void main() {
       gl.bindTexture(gl.TEXTURE_2D, this.bones);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NUMBERS, 1, gl.RGBA, gl.FLOAT, numbers);
       gl.clearColor(0, 0, 0, 0);
-      const query = this.clock && this.waiting.length < 3 ? gl.createQuery() : null;
+      const samples = w * h * (simple ? 1 : FINE), query = this.clock && this.waiting.length < 3 ? gl.createQuery() : null;
       if (query) gl.beginQuery(this.clock.TIME_ELAPSED_EXT, query);
+      // Without a clock we wait for one picture in 150, and look how long it takes.
+      const look = !this.clock && this.drawn++ % 150 === 2, done = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      if (look) done();
+      const begun = look && performance.now();
       if (simple) {
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, this.first);
@@ -823,7 +831,11 @@ void main() {
       }
       if (query) {
         gl.endQuery(this.clock.TIME_ELAPSED_EXT);
-        this.waiting.push({ query, samples: w * h * (simple ? 1 : FINE) });
+        this.waiting.push({ query, samples });
+      }
+      if (look) {
+        done();
+        this.hear((performance.now() - begun) / samples, 0.5);
       }
       return { canvas: this.canvas, x: 0, y: this.canvas.height - h, w, h };
     }
