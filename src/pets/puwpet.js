@@ -143,7 +143,7 @@
       if (wasm.numbers() !== NUMBERS) throw new Error(`the skeleton has ${wasm.numbers()} numbers, the shader reads ${NUMBERS}`);
       if (!globalScope.PlushPainter) return; // tests move them without drawing them
       painter = new globalScope.PlushPainter(Pets.makeCanvas);
-      // The shader may take a moment the first time; it is kept by the browser afterwards.
+      // On Windows the shaders take a second or two to compile, and they do so at every start.
       while (!painter.check()) {
         if (painter.failed) throw new Error(painter.why || 'no WebGL2');
         await pause();

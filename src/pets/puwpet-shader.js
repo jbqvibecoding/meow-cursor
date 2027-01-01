@@ -3,9 +3,12 @@
 // The port keeps upstream's names, so the two files can be read side by side. What is different:
 //  - the numbers of the skeleton come from a float texture. Upstream keeps them out of a constant buffer as well: some
 //    drivers compile the whole shader again for every pose when they are in one, which cost it gigabytes.
+//  - there are two shaders, one for the body and one for all that lies on it and around it, and each takes one sample of a
+//    pixel at a time. Upstream has all of it in one. On Windows a page's shader is compiled when the program runs, and the
+//    time that takes grows much faster than the shader: in one piece it was a quarter of a minute, in two it is a second.
+//    That is also why paint() measures nothing again that the walk has measured already.
 //  - upstream looks with fwidth whether a pixel needs more samples. Here the first sample of every pixel goes into a
-//    picture of its own, and the second pass compares neighbours there: the same test without a derivative inside a loop,
-//    which Direct3D below ANGLE can only compile by writing the whole shader out four times.
+//    picture of its own, and the others compare neighbours there.
 (function (globalScope) {
   const VERTEX = `#version 300 es
 precision highp float;
@@ -18,14 +21,15 @@ void main() {
   gl_Position = vec4((i & 1) != 0 ? hi.x : lo.x, (i & 2) != 0 ? lo.y : hi.y, 0., 1.);
 }`;
 
-  const FRAGMENT = `#version 300 es
+  // What both shaders begin with.
+  const SHARED = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
 uniform sampler2D Cat;    // the numbers of the skeleton, one texel each
 uniform sampler2D First;  // the first sample of every pixel
-uniform int pass;         // 0: one sample in the middle; 1: the first of four; 2: the others where they are needed
-out vec4 colour;
+uniform int pass;         // 0: every pixel; 1: the first sample, and where that is not enough a second one; 2: one more there
+uniform vec2 spot;        // where in the pixel this sample is: halves of its side, from its middle
 
 #define N(i) texelFetch(Cat, ivec2(i, 0), 0)
 #define A(i) N(i)
@@ -33,7 +37,7 @@ out vec4 colour;
 #define T(i) N(66 + (i))
 #define Q(i) N(99 + (i))
 #define CONES 33
-// The same names as upstream; filled at the start of main.
+// The same names as upstream; filled by begin().
 vec4 H, F, L, U, D, S, Skull, Pad, Eye, Gaze, Ear0, Ear1, Ear2, clip_box, view, face;
 vec4 Base, Back, Mark, Second, Toes, Inner, IrisTop, IrisBottom, Nose, Line, Whisker, snout;
 vec4 sparks, dot_at, desk, hull, hair_box;
@@ -47,6 +51,53 @@ const vec3 KEY = vec3(-.5, -.62, .9);
 float sat(float x) { return clamp(x, 0., 1.); }
 vec3 sat(vec3 x) { return clamp(x, 0., 1.); }
 float ss(float a, float b, float x) { float t = sat((x - a) / (b - a)); return t * t * (3. - 2. * t); }
+vec3 rgb(float r, float g, float b) { return pow(vec3(r, g, b) / 255., vec3(2.2)); }
+vec3 local(vec3 v) { return vec3(v.x * face.x + v.y * face.y, -v.x * face.y + v.y * face.x, v.z); }
+
+// Where the ray goes that belongs to this pixel. uv = where that is in the picture, in units of the skeleton.
+ivec2 me;
+vec2 uv;
+bool in_cat;
+vec3 ro, dir, right, top;
+void begin() {
+  H = N(105); F = N(106); L = N(107); U = N(108); D = N(109); S = N(110);
+  Skull = N(111); Pad = N(112); Eye = N(113); Gaze = N(114); Ear0 = N(115); Ear1 = N(116); Ear2 = N(117);
+  clip_box = N(118); view = N(119); face = N(120);
+  Base = N(121); Back = N(122); Mark = N(123); Second = N(124); Toes = N(125); Inner = N(126);
+  IrisTop = N(127); IrisBottom = N(128); Nose = N(129); Line = N(130); Whisker = N(131); snout = N(132);
+  sparks = N(154); dot_at = N(155); desk = N(156); hull = N(163); hair_box = N(164);
+
+  // Upstream counts pixels from the top.
+  me = ivec2(gl_FragCoord.xy);
+  vec2 at = vec2(gl_FragCoord.x, view.y * .5 - gl_FragCoord.y) * 2. + spot;
+  uv = vec2(at.x - view.x * .5, view.y * .5 - at.y) / view.z;
+  in_cat = all(greaterThanEqual(uv, clip_box.xy)) && all(lessThanEqual(uv, clip_box.zw));
+  dir = local(vec3(0, CP, -SP));
+  right = local(vec3(1, 0, 0));
+  top = local(vec3(0, SP, CP));
+  ro = vec3(0, 0, 34) + right * uv.x + top * uv.y - dir * 80.;
+}
+// True where the neighbours look alike, so that one sample is enough. sum = that sample.
+bool even(out vec4 sum) {
+  sum = texelFetch(First, me, 0);
+  vec4 x = texelFetch(First, me + ivec2(1, 0), 0), x0 = texelFetch(First, max(me - ivec2(1, 0), ivec2(0)), 0);
+  vec4 y = texelFetch(First, me + ivec2(0, 1), 0), y0 = texelFetch(First, max(me - ivec2(0, 1), ivec2(0)), 0);
+  vec4 change = max(abs(x - sum), abs(x0 - sum)) + max(abs(y - sum), abs(y0 - sum));
+  return all(lessThan(change, vec4(.03)));
+}
+`;
+
+  // First the body alone. Its colour and how deep it is go into one texture: for a shader that fills two at once, Direct3D's
+  // compiler would be called a second time when it is first used.
+  const BODY = `${SHARED}
+out uvec2 skin; // the colour, eight bits for each part of it, and the depth
+
+// What map() has found on its way, for paint(): how far it is to the body without its limbs, to the face, to the mound of the
+// mouth, to the neck, to the jaw, to the hole of the open mouth and to the fur on the chest; and the ear and the tongue.
+float to_core, to_face, to_mound, to_neck, to_jaw, to_hole, to_fur;
+vec4 on_ear;
+vec2 on_tongue;
+
 float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
 float smax(float a, float b, float k) { return -smin(-a, -b, k); }
 
@@ -139,32 +190,52 @@ float socket(vec3 v) {
 }
 float face_at(vec3 v, float sk) {
   if (D.w <= 0.) sk = smax(smin(sk, length(v - vec3(3, 0, 5.4)) - 12.6, 3.), 8. - length(v - vec3(24.8, 0, -.6)), 4.5);
-  float d = smin(sk, muzzle(v), U.w);
+  to_mound = muzzle(v);
+  float d = smin(sk, to_mound, U.w);
   if (D.w > 0.) d = smin(d, cheek_fur(v), 2.);
   if (Gaze.z > 0.) d = smax(d, -socket(v), .5);
   return d;
 }
 float core(vec3 p) {
-  float d = cone(p, 0).x;
-  for (int i = 1; i < 4; i++) d = smin(d, cone(p, i).x, 5.);
-  d = smin(d, cone(p, 4).x, 10.);
+  float d = 1e3;
+  for (int i = 0; i < 5; i++) {
+    float c = cone(p, i).x;
+    d = smin(d, c, i < 4 ? 5. : 10.);
+    to_neck = i < 4 ? c : min(to_neck, c);
+  }
   vec3 v = in_head(p);
   float h = skull(v);
-  vec4 e = ear(v);
-  h = smin(h > 24. ? h - 11. : smax(face_at(v, h), -ear_hole(e), 1.8), e.x, 2.4);
-  if (D.w > 0.) d = d > 17. ? d - 5. : smin(d, chest_fur(p), 1.6);
+  on_ear = ear(v);
+  if (h > 24.) { // the skull says enough about the face from here
+    to_face = h;
+    h -= 11.;
+  } else {
+    to_face = face_at(v, h);
+    h = smax(to_face, -ear_hole(on_ear), 1.8);
+  }
+  h = smin(h, on_ear.x, 2.4);
+  if (D.w > 0. || Base.w > 3.5) to_fur = chest_fur(p);
+  if (D.w > 0.) d = smin(d, to_fur, 1.6);
   d = smin(d, h, D.w > 0. ? 3. : 6.);
   if (F.w > 0. && h < 24.) {
     vec3 m = at_mouth(v);
-    d = smax(smin(d, jaw(m), D.w > 0. ? 4. : 1.6), -hollow(m), .8);
-    if (L.w > 0.) d = min(d, tongue(m).x);
+    to_jaw = jaw(m);
+    to_hole = hollow(m);
+    d = smax(smin(d, to_jaw, D.w > 0. ? 4. : 1.6), -to_hole, .8);
+    if (L.w > 0.) {
+      on_tongue = tongue(m);
+      d = min(d, on_tongue.x);
+    }
   }
   return d;
 }
 float map(vec3 p) {
   vec4 ball = Q(5);
   float d = length(p - ball.xyz) - ball.w;
+  to_face = to_mound = to_neck = to_jaw = to_hole = to_fur = on_tongue.x = 1e3;
+  on_ear = vec4(1e4, 0, 0, 1e3);
   if (d < 14.) d = core(p);
+  to_core = d;
   // Thighs, shoulders and the root of the tail first, then what hangs on those that are near.
   int close = 0;
   for (int j = 0; j < 5; j++) {
@@ -198,14 +269,13 @@ vec2 limb(vec3 p, int j) {
   return vec2(d, t / max(sum, 1e-20));
 }
 
-vec3 rgb(float r, float g, float b) { return pow(vec3(r, g, b) / 255., vec3(2.2)); }
 float band(float x) { return ss(.26, .12, abs(fract(x) - .5)); }
 float blob(vec2 p, float r) { return ss(r + .08, r - .08, length(p)); }
 float lip(float l) { l = abs(l); return snout.w + 1.1 * l * l - .055 * sin(3.1416 * min(l / .27, 1.)); }
 
 vec3 paint(vec3 p, vec3 n) {
   int kind = int(Base.w); // 0 points, 1 plain, 2 stripes, 3 white patches, 4 dog
-  float aa = 1.2 / view.z, c = core(p), m = 0., own = 0., groove = 0.;
+  float aa = 1.2 / view.z, c = to_core, m = 0., own = 0., groove = 0.;
   for (int j = 0; j < 5; j++) {
     vec4 q5 = Q(j);
     if (length(p - q5.xyz) - q5.w > c + 3.5) continue;
@@ -225,17 +295,16 @@ vec3 paint(vec3 p, vec3 n) {
     }
   }
   vec3 v = in_head(p);
-  vec4 e = ear(v);
-  float f = v.x / 20., l = v.y / 20., u = v.z / 20., face_skin = face_at(v, skull(v));
-  float on_ear = ss(1.4, -1.4, e.x - face_skin) * (1. - own);
-  if (F.w > 0.) face_skin = min(face_skin, jaw(at_mouth(v)));
-  float hd = ss(2.5, -1., face_skin - min(cone(p, 4).x, cone(p, 3).x) - 1.) * (1. - own);
-  float mound = ss(2., .4, muzzle(v)) * hd;
+  vec4 e = on_ear;
+  float f = v.x / 20., l = v.y / 20., u = v.z / 20.;
+  float in_ear = ss(1.4, -1.4, e.x - to_face) * (1. - own);
+  float hd = ss(2.5, -1., min(to_face, to_jaw) - to_neck - 1.) * (1. - own);
+  float mound = ss(2., .4, to_mound) * hd;
   float up = dot(n, D.xyz), side = dot(n, S.xyz), dark = 0.;
   vec3 col = mix(Base.rgb, Back.rgb, .55 * ss(.1, .95, up) * (1. - hd));
   if (kind == 0) {
     m = max(m, (1. - ss(.36, .92, length(vec2(l * 1.02, (u + .2) * .94)))) * ss(.05, .42, f) * hd);
-    m = max(m, on_ear * ss(.14, .4, e.y));
+    m = max(m, in_ear * ss(.14, .4, e.y));
   } else if (kind > 1) {
     float s = 0., sum = 0., torso = (1. - own) * (1. - hd);
     for (int i = 0; i < 4; i++) {
@@ -260,12 +329,12 @@ vec3 paint(vec3 p, vec3 n) {
       float cheeks = ss(1.05, .95, length(vec2(l / 1.3, max(0., u + .42 + jag) / .47)));
       float wide = .05 + .5 * max(0., .06 - u) + .16 * max(0., u - .3);
       float blaze = ss(wide + .05, wide - .03, abs(l)) * ss(.95, .75, u);
-      float front = max(ss(.05, .45, dot(n, cross(S.xyz, D.xyz)) * ss(.3, .8, s) - up), ss(1.6, .4, chest_fur(p) - c));
+      float front = max(ss(.05, .45, dot(n, cross(S.xyz, D.xyz)) * ss(.3, .8, s) - up), ss(1.6, .4, to_fur - c));
       m = max(m, sat(max(cheeks, blaze) * ss(-.3, -.1, f) * hd + front * torso));
     }
   }
   col = mix(mix(mix(col, Mark.rgb, m), Second.rgb, dark), Toes.rgb, groove * .75);
-  col = mix(col, Inner.rgb * 1.35, ss(-.1, -.6, e.z / Ear2.w) * ss(.97, .75, e.y) * max(on_ear * ss(.4, -.4, e.w), ss(0., -1.6, e.w) * ss(0., .06, e.y)) * (1. - own));
+  col = mix(col, Inner.rgb * 1.35, ss(-.1, -.6, e.z / Ear2.w) * ss(.97, .75, e.y) * max(in_ear * ss(.4, -.4, e.w), ss(0., -1.6, e.w) * ss(0., .06, e.y)) * (1. - own));
 
   if (hd > .4 && f > .1) {
     float px = aa / 20. * 1.4;
@@ -285,9 +354,9 @@ vec3 paint(vec3 p, vec3 n) {
       vec3 b = at_mouth(v);
       float low = b.z / low_lip();
       vec3 inside = mix(rgb(120., 34., 46.), rgb(244., 128., 142.), L.w > 0. ? 0. : ss(.45, .62, low - .02 * b.y * b.y));
-      col = mix(col, inside, ss(.55, .2, hollow(b)));
+      col = mix(col, inside, ss(.55, .2, to_hole));
       if (L.w > 0.) {
-        vec2 lick = tongue(b);
+        vec2 lick = on_tongue;
         vec3 pink = mix(rgb(236., 112., 128.), rgb(252., 134., 148.), ss(.1, .6, lick.y));
         col = mix(col, pink * mix(.8, 1., ss(.1, .7, abs(b.y))), ss(.4, .15, lick.x));
       }
@@ -296,10 +365,83 @@ vec3 paint(vec3 p, vec3 n) {
   return col;
 }
 
-vec3 local(vec3 v) { return vec3(v.x * face.x + v.y * face.y, -v.x * face.y + v.y * face.x, v.z); }
+// Walking the ray to the skin, looking around there for the light, and a last look at the skin itself share the one place
+// that calls map(), so the compiled shader stays small.
+vec4 body(out float depth) {
+  float near = clamp(.12 / view.z, .02, .1), dm = 1e3, tm = 20.;
+  vec3 oc = ro - hull.xyz;
+  float hb = dot(oc, dir), disc = hb * hb - (dot(oc, oc) - hull.w * hull.w);
+  float t = 20., t_end = -1.;
+  if (disc > 0.) t_end = min(155., -hb + sqrt(disc));
+  int stage = t > t_end ? 2 : 0, stp = 0; // 0: on the way, 1: looking around, 2: done
+  float cov = 0., ao = 0.;
+  vec3 p = vec3(0), n = vec3(0);
+  depth = 1e3;
 
-// The shadow on the ground is soft as it is, so the samples of one pixel share it.
-float ground = -1.;
+  for (int iter = 0; iter < 137; iter++) {
+    if (stage == 2) break;
+    vec3 q, e = vec3(0);
+    if (stage == 0) {
+      q = ro + dir * t;
+    } else {
+      e = .5773 * (2. * vec3(float(((stp + 3) >> 1) & 1), float((stp >> 1) & 1), float(stp & 1)) - 1.);
+      q = stp < 4 ? p + e * .24 : p + n * (stp == 4 ? 6. : stp == 5 ? 2.2 : 0.);
+    }
+
+    float d = map(q);
+
+    if (stage == 0) {
+      if (d < dm) { dm = d; tm = t; }
+      stp++;
+      if (d < near || stp >= 128) t = t_end + 1.;
+      else t += d * .96;
+      if (t > t_end) {
+        depth = dm <= near ? tm : 1e3;
+        cov = dm <= near ? 1. : sat(.75 - dm * view.z);
+        p = ro + dir * tm;
+        stage = cov > 0. ? 1 : 2;
+        stp = 0;
+      }
+    } else {
+      if (stp < 4) n += e * d;
+      if (stp == 3) n = normalize(n);
+      if (stp == 4) ao += sat(d / 6.) * .55;
+      if (stp == 5) ao += sat(d / 2.2) * .45;
+      if (stp == 6) stage = 2;
+      stp++;
+    }
+  }
+  if (cov <= 0.) return vec4(0);
+
+  vec3 key = normalize(local(KEY));
+  vec3 col = paint(p, n);
+  float nk = dot(n, key), sky = n.z * .5 + .5, rim = pow(sat(1. + dot(n, dir)), 3.);
+  if (view.w < .5) {
+    vec3 light = vec3(1, .965, .91) * (.7 * sat(nk * .5 + .5)) + vec3(.40, .44, .53) * (.3 + .7 * sky) * ao;
+    light *= mix(vec3(.74, .64, .60), vec3(1), ao);
+    col = col * light + (col * .7 + .05) * rim * .3 * sky * ao;
+  } else {
+    float lit = min(ss(-.1, -.02, nk), mix(.35, 1., ss(.22, .52, ao)));
+    col *= mix(vec3(.76, .69, .70), vec3(1), lit);
+  }
+  col = pow(sat(col), vec3(1. / 2.2));
+  return vec4(col * cov, cov);
+}
+
+void main() {
+  vec4 colour = vec4(0), sum;
+  float depth = 1e3;
+  begin();
+  if (in_cat && (pass == 0 || !even(sum))) colour = body(depth);
+  uvec4 c = uvec4(colour * 255. + .5);
+  skin = uvec2(c.r | c.g << 8 | c.b << 16 | c.a << 24, floatBitsToUint(depth));
+}`;
+
+  // Then all that lies on it and around it: shadow, eyes, nose, whiskers, the keyboard, hearts and other signs.
+  const REST = `${SHARED}
+uniform highp usampler2D Skin; // the body at this sample
+out vec4 colour;
+
 vec2 seg_shadow(vec2 p, vec4 a, vec4 b, vec2 lean) {
   float ha = max(a.z, 0.), hb = max(b.z, 0.);
   vec2 pa = a.xy - lean * ha, pb = b.xy - lean * hb;
@@ -343,85 +485,6 @@ float ground_shadow(vec3 g) {
   return max(.3 * contact, .2 * thrown * ss(73., 58., x));
 }
 
-// The body. depth = how deep the skin is, very far when the ray misses. Walking the ray and looking around at its end share
-// the one place that calls map(), so the compiled shader stays small.
-vec4 body(vec3 ro, vec3 dir, out float depth) {
-  float near = clamp(.12 / view.z, .02, .1), dm = 1e3, tm = 20.;
-  vec3 oc = ro - hull.xyz;
-  float hb = dot(oc, dir), disc = hb * hb - (dot(oc, oc) - hull.w * hull.w);
-  float t = 20., t_end = -1.;
-  if (disc > 0.) t_end = min(155., -hb + sqrt(disc));
-  int stage = 0, stp = 0;
-  float cov = 0., shadow = 0.;
-  vec3 g = ro + dir * (-ro.z / dir.z);
-  bool need_shadow = dot(g, local(vec3(0, 1, 0))) < H.w;
-  vec3 p = vec3(0), n = vec3(0);
-  float ao = 0.;
-  depth = 1e3;
-
-  if (t > t_end) {
-    if (!need_shadow) return vec4(0);
-    if (ground < 0.) ground = ground_shadow(g);
-    return vec4(0, 0, 0, ground);
-  }
-
-  for (int iter = 0; iter < 136; iter++) {
-    vec3 q, e = vec3(0);
-    if (stage == 0) {
-      q = ro + dir * t;
-    } else {
-      e = .5773 * (2. * vec3(float(((stp + 3) >> 1) & 1), float((stp >> 1) & 1), float(stp & 1)) - 1.);
-      q = stp < 4 ? p + e * .24 : (stp == 4 ? p + n * 6. : p + n * 2.2);
-    }
-
-    float d = map(q);
-
-    if (stage == 0) {
-      if (d < dm) { dm = d; tm = t; }
-      stp++;
-      if (d < near || stp >= 128) t = t_end + 1.;
-      else t += d * .96;
-      if (t > t_end) {
-        depth = dm <= near ? tm : 1e3;
-        cov = dm <= near ? 1. : sat(.75 - dm * view.z);
-        if (cov < 1. && need_shadow) {
-          if (ground < 0.) ground = ground_shadow(g);
-          shadow = ground;
-        }
-        if (cov <= 0.) return vec4(0, 0, 0, shadow);
-        p = ro + dir * tm;
-        stage = 1;
-        stp = 0;
-      }
-    } else {
-      if (stp < 4) {
-        n += e * d;
-        if (stp == 3) n = normalize(n);
-      } else if (stp == 4) {
-        ao += sat(d / 6.) * .55;
-      } else {
-        ao += sat(d / 2.2) * .45;
-        break;
-      }
-      stp++;
-    }
-  }
-
-  vec3 key = normalize(local(KEY));
-  vec3 col = paint(p, n);
-  float nk = dot(n, key), sky = n.z * .5 + .5, rim = pow(sat(1. + dot(n, dir)), 3.);
-  if (view.w < .5) {
-    vec3 light = vec3(1, .965, .91) * (.7 * sat(nk * .5 + .5)) + vec3(.40, .44, .53) * (.3 + .7 * sky) * ao;
-    light *= mix(vec3(.74, .64, .60), vec3(1), ao);
-    col = col * light + (col * .7 + .05) * rim * .3 * sky * ao;
-  } else {
-    float lit = min(ss(-.1, -.02, nk), mix(.35, 1., ss(.22, .52, ao)));
-    col *= mix(vec3(.76, .69, .70), vec3(1), lit);
-  }
-  col = pow(sat(col), vec3(1. / 2.2));
-  return vec4(col * cov, cov + shadow * (1. - cov));
-}
-
 bool bead(vec3 q, vec3 dir, vec3 x, vec3 y, vec3 z, vec3 size, out vec3 at, out float t) {
   vec3 a = vec3(dot(q, x), dot(q, y), dot(q, z)) / size, b = vec3(dot(dir, x), dot(dir, y), dot(dir, z)) / size;
   float bb = dot(b, b), ab = dot(a, b), root = ab * ab - bb * (dot(a, a) - 1.);
@@ -430,7 +493,7 @@ bool bead(vec3 q, vec3 dir, vec3 x, vec3 y, vec3 z, vec3 size, out vec3 at, out 
   return root > 0.;
 }
 
-vec4 eyes(vec4 pixel, vec3 ro, vec3 dir, float depth) {
+vec4 eyes(vec4 pixel, float depth) {
   float fw = 1.68 / (Eye.w * view.z), open = face.z, big = Eye.w * 1.27;
   int mode = int(face.w);
   for (int i = 0; i < 2; i++) {
@@ -491,7 +554,7 @@ vec4 eyes(vec4 pixel, vec3 ro, vec3 dir, float depth) {
   return pixel;
 }
 
-vec4 snout_beads(vec4 pixel, vec3 ro, vec3 dir, float depth) {
+vec4 snout_beads(vec4 pixel, float depth) {
   vec3 q = ro - H.xyz, at;
   float t;
   if (bead(q - F.xyz * (Pad.x + Pad.w * .8) - U.xyz * (snout.x * 20.), dir, F.xyz, L.xyz, U.xyz, vec3(2., snout.yz * 20.), at, t)) {
@@ -506,7 +569,7 @@ float keyboard_at(vec3 p) {
   vec3 q = abs(p) - KEYBOARD + 1.2;
   return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - 1.2;
 }
-vec4 keyboard(vec4 pixel, vec3 ro, vec3 dir, float depth) {
+vec4 keyboard(vec4 pixel, float depth) {
   vec3 g = ro - dir * (ro.z / dir.z) - vec3(desk.y, 0, 0);
   vec2 rim = abs(g.xy) - KEYBOARD.xy * desk.x + 2.;
   pixel.a += (1. - pixel.a) * .3 * ss(4., -2., length(max(rim, 0.)) + min(max(rim.x, rim.y), 0.) - 2.) * desk.x;
@@ -551,19 +614,18 @@ vec4 keyboard(vec4 pixel, vec3 ro, vec3 dir, float depth) {
   return t * desk.x < depth ? board : pixel + board * (1. - pixel.a);
 }
 
-vec4 pet(vec2 uv) {
-  bool in_cat = all(greaterThanEqual(uv, clip_box.xy)) && all(lessThanEqual(uv, clip_box.zw));
-  if (!in_cat && desk.x <= 0.) return vec4(0);
-  vec3 mid = vec3(0, 0, 34), dir = local(vec3(0, CP, -SP)), right = local(vec3(1, 0, 0)), top = local(vec3(0, SP, CP));
-  vec3 ro = mid + right * uv.x + top * uv.y - dir * 80.;
-  float depth = 1e3, a = 0.;
-  vec4 pixel = vec4(0);
+vec4 pet() {
+  uvec4 skin = texelFetch(Skin, me, 0);
+  vec4 pixel = vec4(skin.xxxx >> uvec4(0, 8, 16, 24) & 255u) / 255.;
+  float depth = uintBitsToFloat(skin.y), a = 0.;
+  vec3 mid = vec3(0, 0, 34);
   if (in_cat) {
-    pixel = body(ro, dir, depth);
-    pixel = eyes(pixel, ro, dir, depth);
-    if (Base.w > 3.5) pixel = snout_beads(pixel, ro, dir, depth);
+    vec3 g = ro + dir * (-ro.z / dir.z);
+    if (pixel.a < 1. && dot(g, local(vec3(0, 1, 0))) < H.w) pixel.a += ground_shadow(g) * (1. - pixel.a);
+    pixel = eyes(pixel, depth);
+    if (Base.w > 3.5) pixel = snout_beads(pixel, depth);
   }
-  if (desk.x > 0.) pixel = keyboard(pixel, ro, dir, depth);
+  if (desk.x > 0.) pixel = keyboard(pixel, depth);
   if (in_cat && all(greaterThanEqual(uv, hair_box.xy)) && all(lessThanEqual(uv, hair_box.zw))) {
     for (int i = 0; i < 6; i++) {
       vec3 p0 = hair(i * 3).xyz - mid, p1 = hair(i * 3 + 1).xyz - mid, p2 = hair(i * 3 + 2).xyz - mid, from = p0;
@@ -607,9 +669,8 @@ float star_at(vec2 p) {
   return length(p - e * sat(dot(p, e) / dot(e, e))) * sign(p.y * e.x - p.x * e.y);
 }
 
-vec4 shade(vec2 at) {
-  vec2 uv = vec2(at.x - view.x * .5, view.y * .5 - at.y) / view.z;
-  vec4 pixel = pet(uv);
+vec4 shade() {
+  vec4 pixel = pet();
   for (int n = 0; n < 6; n++) {
     vec4 one = charms(n);
     if (one.w == 0.) continue;
@@ -649,37 +710,19 @@ vec4 shade(vec2 at) {
   return pixel;
 }
 
+// shade() may stand here once only: every call is a copy of the whole shader.
 void main() {
-  H = N(105); F = N(106); L = N(107); U = N(108); D = N(109); S = N(110);
-  Skull = N(111); Pad = N(112); Eye = N(113); Gaze = N(114); Ear0 = N(115); Ear1 = N(116); Ear2 = N(117);
-  clip_box = N(118); view = N(119); face = N(120);
-  Base = N(121); Back = N(122); Mark = N(123); Second = N(124); Toes = N(125); Inner = N(126);
-  IrisTop = N(127); IrisBottom = N(128); Nose = N(129); Line = N(130); Whisker = N(131); snout = N(132);
-  sparks = N(154); dot_at = N(155); desk = N(156); hull = N(163); hair_box = N(164);
-
-  // Upstream counts pixels from the top.
-  vec2 at = vec2(gl_FragCoord.x, view.y * .5 - gl_FragCoord.y) * 2.;
-  ivec2 me = ivec2(gl_FragCoord.xy);
   vec4 sum = vec4(0);
-  int from = 0, to = 1;
-  if (pass == 2) {
-    sum = texelFetch(First, me, 0);
-    vec4 x = texelFetch(First, me + ivec2(1, 0), 0), x0 = texelFetch(First, max(me - ivec2(1, 0), ivec2(0)), 0);
-    vec4 y = texelFetch(First, me + ivec2(0, 1), 0), y0 = texelFetch(First, max(me - ivec2(0, 1), ivec2(0)), 0);
-    vec4 change = max(abs(x - sum), abs(x0 - sum)) + max(abs(y - sum), abs(y0 - sum));
-    if (all(lessThan(change, vec4(.03)))) { colour = sum; return; }
-    from = 1;
-    to = 4;
-  }
-  for (int i = from; i < to; i++) {
-    vec2 spot = pass == 0 ? vec2(0) : i == 0 ? vec2(-.5, -.5) : i == 1 ? vec2(.5, .5) : i == 2 ? vec2(.5, -.5) : vec2(-.5, .5);
-    sum += shade(at + spot);
-  }
-  colour = pass == 2 ? sum * .25 : sum;
+  begin();
+  bool enough = pass > 0 && even(sum);
+  if (pass != 1) sum = vec4(0);
+  colour = sum;
+  if (!enough) colour = (sum + shade()) * (pass == 0 ? 1. : .25);
 }`;
 
   const NUMBERS = 166; // texels the shader reads
   const FINE = 3; // about so many samples a pixel takes with smooth edges
+  const SPOTS = [[-0.5, -0.5], [0.5, 0.5], [0.5, -0.5], [-0.5, 0.5]]; // where they are
 
   // One drawing surface for all plush pets of a page. draw() gives a canvas and where in it the picture is.
   // Where the graphics card is slow, or the processor does its work because there is none, a pixel gets one sample only, and
@@ -718,12 +761,13 @@ void main() {
         gl.compileShader(s);
         return s;
       };
-      this.parts = [make(gl.VERTEX_SHADER, VERTEX), make(gl.FRAGMENT_SHADER, FRAGMENT)];
-      this.program = gl.createProgram();
-      for (const s of this.parts) gl.attachShader(this.program, s);
-      gl.linkProgram(this.program);
+      this.shaders = [BODY, REST].map((text) => {
+        const program = gl.createProgram(), parts = [make(gl.VERTEX_SHADER, VERTEX), make(gl.FRAGMENT_SHADER, text)];
+        for (const s of parts) gl.attachShader(program, s);
+        gl.linkProgram(program);
+        return { program, parts };
+      });
       this.ready = false;
-      this.linked = false;
     }
 
     // True once there is something to draw with.
@@ -731,33 +775,40 @@ void main() {
       if (this.ready || this.failed) return this.ready;
       const gl = this.gl;
       if (gl.isContextLost()) return false;
-      if (this.later && !gl.getProgramParameter(this.program, this.later.COMPLETION_STATUS_KHR)) return false;
-      if (!gl.getProgramParameter(this.program, gl.LINK_STATUS)) {
+      if (this.later && !this.shaders.every((s) => gl.getProgramParameter(s.program, this.later.COMPLETION_STATUS_KHR))) return false;
+      const broken = this.shaders.find((s) => !gl.getProgramParameter(s.program, gl.LINK_STATUS));
+      if (broken) {
         this.failed = true;
-        this.why = this.parts.map((s) => gl.getShaderInfoLog(s)).join('\n') + gl.getProgramInfoLog(this.program);
+        this.why = broken.parts.map((s) => gl.getShaderInfoLog(s)).join('\n') + gl.getProgramInfoLog(broken.program);
         console.error('The plush pets cannot be drawn here:', this.why);
         return false;
       }
-      const sampler = (name, unit) => gl.uniform1i(gl.getUniformLocation(this.program, name), unit);
-      gl.useProgram(this.program);
-      sampler('Cat', 0);
-      sampler('First', 1);
-      this.pass = gl.getUniformLocation(this.program, 'pass');
-      const texture = (unit) => {
+      for (const s of this.shaders) {
+        gl.useProgram(s.program);
+        ['Cat', 'First', 'Skin'].forEach((name, unit) => gl.uniform1i(gl.getUniformLocation(s.program, name), unit));
+        s.pass = gl.getUniformLocation(s.program, 'pass');
+        s.spot = gl.getUniformLocation(s.program, 'spot');
+      }
+      [this.bones, this.first, this.skin] = [0, 1, 2].map((unit) => {
         const t = gl.createTexture();
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, t);
         for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
         for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
         return t;
-      };
-      this.bones = texture(0);
+      });
+      gl.activeTexture(gl.TEXTURE0);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, NUMBERS, 1, 0, gl.RGBA, gl.FLOAT, null);
-      this.first = texture(1);
-      this.firstSize = [0, 0];
-      this.target = gl.createFramebuffer();
+      [this.onFirst, this.onSkin] = [this.first, this.skin].map((texture) => {
+        const f = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+        return f;
+      });
+      this.room = [0, 0];
       gl.bindVertexArray(gl.createVertexArray());
-      gl.disable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.clearColor(0, 0, 0, 0);
       this.ready = true;
       return true;
     }
@@ -806,17 +857,35 @@ void main() {
         this.canvas.width = Math.max(this.canvas.width, w);
         this.canvas.height = Math.max(this.canvas.height, h);
       }
-      const one = (pass, target) => {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-        gl.viewport(0, 0, w, h);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.uniform1i(this.pass, pass);
-        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      };
+      const { width, height } = this.canvas;
+      if (this.room[0] !== width || this.room[1] !== height) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, this.first);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.activeTexture(gl.TEXTURE2);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32UI, width, height, 0, gl.RG_INTEGER, gl.UNSIGNED_INT, null);
+        this.room = [width, height];
+      }
+      gl.viewport(0, 0, w, h);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.bones);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NUMBERS, 1, gl.RGBA, gl.FLOAT, numbers);
-      gl.clearColor(0, 0, 0, 0);
+      // One sample: the body, then what lies on it. Each further one is added to what is there.
+      const [body, rest] = this.shaders;
+      const paint = (shader, pass, spot, target) => {
+        gl.useProgram(shader.program);
+        gl.uniform1i(shader.pass, pass);
+        gl.uniform2f(shader.spot, spot[0], spot[1]);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+        if (shader === body) gl.clearBufferuiv(gl.COLOR, 0, [0, 0, 0, 0]);
+        else if (pass < 2) gl.clear(gl.COLOR_BUFFER_BIT);
+        else gl.enable(gl.BLEND);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.disable(gl.BLEND);
+      };
+      const sample = (pass, spot, target) => {
+        paint(body, pass, spot, this.onSkin);
+        paint(rest, pass, spot, target);
+      };
       const samples = w * h * (simple ? 1 : FINE), query = this.clock && !this.warming && this.waiting.length < 3 ? gl.createQuery() : null;
       if (query) gl.beginQuery(this.clock.TIME_ELAPSED_EXT, query);
       // Without a clock we wait for one picture in 150, and look how long it takes.
@@ -824,23 +893,14 @@ void main() {
       if (look) done();
       const begun = look && performance.now();
       if (simple) {
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, this.first);
-        one(0, null);
+        sample(0, [0, 0], null);
       } else {
+        // A texture may not be read and written at once: while the first sample goes into it, another one is in its place.
         gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, this.first);
-        if (this.firstSize[0] !== w || this.firstSize[1] !== h) {
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-          gl.bindFramebuffer(gl.FRAMEBUFFER, this.target);
-          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.first, 0);
-          this.firstSize = [w, h];
-        }
-        // A texture may not be read and written at once: while the first pass fills it, another one is bound.
         gl.bindTexture(gl.TEXTURE_2D, this.bones);
-        one(1, this.target);
+        sample(0, SPOTS[0], this.onFirst);
         gl.bindTexture(gl.TEXTURE_2D, this.first);
-        one(2, null);
+        for (let i = 1; i < SPOTS.length; i++) sample(i === 1 ? 1 : 2, SPOTS[i], null);
       }
       if (query) {
         gl.endQuery(this.clock.TIME_ELAPSED_EXT);
@@ -857,5 +917,4 @@ void main() {
   PlushPainter.easy = 4; // milliseconds of the graphics card for one picture that nobody minds
 
   globalScope.PlushPainter = PlushPainter;
-  globalScope.PLUSH_SHADER = { VERTEX, FRAGMENT, NUMBERS };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -8,18 +8,29 @@ const { loadPets, script } = require('./load');
 let now = 0;
 function card({ sample, timed = true, renderer = 'ANGLE (Intel, Intel(R) UHD Graphics 620)' }) {
   const info = { UNMASKED_RENDERER_WEBGL: 'renderer' }, clock = { TIME_ELAPSED_EXT: 'elapsed', GPU_DISJOINT_EXT: 'disjoint' };
-  let port = [0, 0], running = null, passes = 0, todo = 0;
-  const done = [], gl = new Proxy({
+  let port = [0, 0], program = null, pass = 0, running = null, todo = 0;
+  const done = [], texts = [], gl = new Proxy({
+    texts,
     getExtension: (name) => (name === 'WEBGL_debug_renderer_info' ? info : timed && name === 'EXT_disjoint_timer_query_webgl2' ? clock : null),
     getParameter: (what) => (what === 'renderer' ? renderer : false),
     getProgramParameter: () => true,
     isContextLost: () => false,
+    shaderSource: (_s, text) => texts.push(text),
+    createProgram: () => ({ body: /vec4 body\(/.test(texts[texts.length - 1]) }),
+    useProgram: (p) => (program = p),
+    getUniformLocation: (_p, name) => name,
+    uniform1i: (name, value) => name === 'pass' && (pass = value),
     viewport: (_x, _y, w, h) => (port = [w, h]),
-    drawArrays: () => (passes++, (todo += port[0] * port[1] * sample * (passes > 1 ? 2 : 1))), // the second pass has two samples
-    readPixels: () => ((now += todo), (todo = 0), (passes = 0)),
-    createQuery: () => ({}),
-    beginQuery: (_t, q) => ((running = q), (passes = 0)),
-    endQuery: () => done.push(Object.assign(running, { ns: port[0] * port[1] * (passes > 1 ? 3 : 1) * sample * 1e6 })),
+    // The body is the work. The first sample is one for every pixel, two pixels of three need the other three as well.
+    drawArrays: () => {
+      const work = program.body ? port[0] * port[1] * sample * (pass ? 2 / 3 : 1) : 0;
+      todo += work;
+      if (running) running.ns += work * 1e6;
+    },
+    readPixels: () => ((now += todo), (todo = 0)),
+    createQuery: () => ({ ns: 0 }),
+    beginQuery: (_t, q) => (running = q),
+    endQuery: () => (done.push(running), (running = null)),
     getQueryParameter: (q, what) => (what === 'QUERY_RESULT' ? q.ns : done.indexOf(q) < done.length - 1 || q.seen || !(q.seen = true))
   }, { get: (o, k) => (k in o ? o[k] : /^[A-Z0-9_]+$/.test(String(k)) ? k : () => ({})) });
   return gl;
@@ -80,10 +91,25 @@ test('the first picture is drawn before anybody waits for it, and says nothing a
     const pause = async () => (left -= 1);
     Object.assign(gl, { fenceSync: () => 'fence', getSyncParameter: () => (left ? 'UNSIGNALED' : 'SIGNALED'), drawArrays: () => (drawn.push(1), (now += 1000)) });
     await p.warm(new Float32Array(166 * 4), pause);
-    assert.equal(drawn.length, 3, 'one pass for the simple picture, two for the fine one');
+    assert.equal(drawn.length, 2 + 8, 'one sample for the simple picture, four for the fine one, and each in two parts');
     assert.equal(left, 0, 'it has waited until the card was done');
     assert.deepEqual([p.pace, p.waiting.length, p.manner(213 * 202).simple], [0, 0, false]);
   }
+});
+
+test('the shaders stay small: what is long is called from one place only, for every call is a copy', async () => {
+  await loadPets();
+  script('pets/puwpet-shader.js');
+  const gl = card({ sample: 1 });
+  new globalThis.PlushPainter(() => ({ getContext: () => gl, addEventListener() {} }));
+  const [body, rest, more] = gl.texts.filter((t) => t.includes('uniform int pass;')).map((t) => t.replace(/\/\/.*/g, ''));
+  assert.ok(body && rest && !more);
+  for (const text of [body, rest]) assert.equal(text.match(/^(layout.*)?out /gm).length, 1, 'one thing to fill, or Direct3D compiles it once more at the first picture');
+  const once = (text, names) => {
+    for (const name of names) assert.equal(text.match(new RegExp(`\\b${name}\\(`, 'g')).length, 2, `${name}() itself and one call`);
+  };
+  once(body, ['begin', 'even', 'body', 'map', 'core', 'skull', 'ear', 'ear_hole', 'face_at', 'socket', 'muzzle', 'cheek_fur', 'chest_fur', 'jaw', 'hollow', 'tongue', 'limb', 'paint']);
+  once(rest, ['begin', 'even', 'shade', 'pet', 'ground_shadow', 'eyes', 'snout_beads', 'keyboard', 'keyboard_at', 'star_at', 'heart_at']);
 });
 
 test('a picture that is much work for the graphics card comes less often', async () => {
