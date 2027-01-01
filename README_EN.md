@@ -1,109 +1,99 @@
 # MeowCursor 🐾
 
-<p align="center">
-  <strong><a href="README.md">简体中文</a> · <a href="README_EN.md">English</a></strong>
-</p>
+<p align="center"><a href="README.md">简体中文</a> · <b>English</b></p>
+
+Desktop pets, two kinds in one app. One **runs after your mouse pointer** and can take its place. The other **lives on your Dock** (on Windows, your taskbar), where it strolls, naps and plays with the icons. For Windows and macOS. Free, open source, never online.
+
+<p align="center"><img src="docs/dock-en.webp" alt="A schnauzer, the Void Eater, a plush orange cat and a corgi live on the Dock, a fox stands on a window, and a black cat follows the pointer" width="860" /></p>
+<p align="center"><sub>The desktop is an illustration. The pets and their things are what the app really draws.</sub></p>
+
+## The pet on your pointer
+
+- **It follows**: you move, it runs. When you stop it sits down, stretches, and after a while falls asleep.
+- **It reacts**: it swats when you click, dangles when you drag, rolls when you scroll, and gets dizzy when you shake the mouse. Each of the 22 clay pets also has a trick of its own: the shiba pounces with airplane ears, the frog catches the pointer with its tongue.
+- **It can replace the arrow** with the pet's own toy, a paw print or a small dot. Or keep your arrow and let the pet walk beside it.
+- **It stays out of the way**: it fades while you type, leaves during games, films and presentations, and by default does not appear in screenshots and recordings.
+
+`Alt + Shift + C` switches it on and off.
+
+## The pets on your Dock or taskbar
+
+- **Up to 5** stroll and nap along its top edge, pat the icons, sniff at them and hop over them.
+- **Touch them**: move the pointer back and forth over one to stroke it. Hold it to pick it up; throw it and it tumbles before it lands.
+- **They climb windows**: up to the top edge of one nearby. They ride along when it moves, and fall when it closes. You can also put them there.
+- **They know each other**: they touch noses, wash and chase each other, quarrel, go for walks together, and sleep side by side.
+- **Toys and furniture**: a ball of yarn, a rubber ball, a tennis ball, a feather on a string, treats; a bowl that is filled on time and a bed for the night. Drag them wherever you like.
+- **Music**: they sit and sway while your computer plays.
+- **Seasons**: snow in winter, petals in spring, fireflies on summer nights, leaves in autumn, fireworks at New Year. On solar terms and festivals one of them says so.
+- **Reminders** (off by default): drink, get up, rest your eyes, or one of your own. Only time at the computer counts.
+- **Feed them files** (off by default): drop a file on a pet and it goes to the Recycle Bin or the Trash, where you can get it back.
+
+A right click on a pet opens its menu. `Alt + Shift + H` hides everything, and brings it back. The two kinds have separate switches, so you can have just one.
+
+## 36 pets in 4 styles
+
+Any of them can follow your pointer, and any of them can live on your Dock.
+
+<p align="center"><img src="docs/pets-en.webp" alt="36 pets: 22 of clay, 6 of 3D plush, 7 from Dotkin, 1 schnauzer" width="860" /></p>
+
+The clay pets come in 32 more colours ([see them](docs/preview-variants.png)), and you can add pictures or `.catcursor` files of your own.
 
 <p align="center">
-  <strong>Free, open-source, 100% offline 3D polymer-clay animated desktop pet cursor for Windows, macOS &amp; Linux (v2.3)</strong>
+  <img src="docs/settings-pets-en.webp" alt="Settings: choose a pet" width="425" />
+  <img src="docs/settings-dock-en.webp" alt="Settings: pets on the taskbar" width="425" />
 </p>
 
-<p align="center">
-  <img src="docs/preview-home.png" alt="MeowCursor v2.3 Studio Atelier" width="780" />
-</p>
+## Download
 
----
+Open [Actions](https://github.com/jbqvibecoding/meow-cursor/actions/workflows/ci.yml), choose the topmost run with a green tick, and take the file for your system from Artifacts at the bottom of the page. **You have to be signed in to GitHub.** Files are kept for 90 days.
 
-## ✨ Features
-
-- **Redesigned 3-Column Studio UI (MeowCursor Studio)**:
-  - Sleek left navigation rail (*Pets / Actions / Cursor / System*), a **persistent live 3D ceramic pedestal stage** so every click previews immediately, and a spacious right-hand atelier panel with a zero-scroll official color preset bar — no more drawer juggling.
-- **22 Studio 3D Polymer-Clay Animals × 54 Official 3D Clay Looks (`832` Sprites)**:
-  - Every animal ships with 7 core poses + an 8-frame biological running gait + 1 isolated 3D clay cursor prop, plus **32 extra full 3D clay color variant sets** (Tuxedo Cat, Russian Blue, Snow Cat, Silver Tabby, Tricolor Corgi, Black/Cream Shiba, Arctic & Fennec Fox, Brown Panda, White Tiger, Ocean & Gold Crab, Mint Frog, Snowy Owl, and more).
-  - Pre-baked die-cut vinyl sticker caching and dirty-rectangle canvas compositing (`~0.018 ms/frame`) keep motion silky-smooth at 60–144Hz with minimal CPU usage.
-  - **Cats**: Shorthair, Orange Tabby, Calico, Siamese
-  - **Dogs**: Corgi, Shiba Inu, Dalmatian
-  - **Spiders**: Jumping Spider, Fuzzy Spider
-  - **Small pets**: Hamster, Bunny, Duckling, Hedgehog
-  - **Wild**: Red Panda, Fox, Crab, Capybara, Giant Panda, Tiger Cub, Penguin, Frog, Owl
-- **22 Bespoke Die-Cut 3D Clay Cursor Props**:
-  - Every animal pairs with its own silhouette-matched 3D clay charm and tailored physics/VFX/audio: Moon Bell, Fish Treat, Gold Coin, Sapphire, Heart Bread, Red Scarf, Dog Bone, Magnifier, Yarn Ball, Sunflower Seed, Carrot, Swim Ring, Apple, Bamboo Leaf, Maple Leaf, Pearl, Onsen Towel, Bamboo Shoot, Meat, Snowball, Lotus Leaf, and Star.
-  - Also supports **Paw Print**, **Minimal Dot**, and **Keep System Pointer** modes.
-- **22 Signature Per-Pet Cursor Interactions (Master + Individual Toggles)**:
-  - Each species reacts to your cursor in character (when resting nearby, sweeping past quickly, proactively while idle, or **instantly when clicking the pet's body**): Cursor Pounce, Roll & Hug, Hook Swat, Bell Nuzzle, Butt Wiggle, Airplane-Ear Pounce, Chase & Nip, Jump Pounce, Web Pull, Cheek Stuffing, Kick & Hop Back, Peck, Stand & Wave, Snow Pounce, Claw Snap, Soak & Nuzzle, Curl & Roll, Bamboo Roll, Tiger Pounce, Belly Slide, Tongue Snap, and Head Tilt Stare.
-- **9 Interactive Desktop States**:
-  - 🐾 **Move** · 🖐️ **Click** · 🧲 **Drag** (scruff dangle with spring swing) · 🌀 **Scroll** (curls into a rolling clay ball) · 💫 **Shake** (belly-up dizzy stars) · 💤 **Rest** (naps with `Zzz`) · 🔊 **Volume Keys** · 🎾 **Toy Play** · ✨ **Signature Move**.
-- **True Cross-Platform Architecture (Windows · macOS · Linux)**:
-  - **Windows 10 / 11**: Native Win32 low-level hook (`win-hook.exe`) with full-monitor bounds & active `Shell_TrayWnd` Z-order protection so pets stay cleanly visible **above the Windows Taskbar, Start Menu, and right-click context menus**; watchdog guarantees instant OS cursor restoration on exit or crash.
-  - **macOS 11+ (Apple Silicon & Intel)**: Native universal Objective-C helper (`mac-hook`, `CGEventTap` + `CGDisplayHideCursor`), floating cleanly over full-screen apps & Spaces with a Retina `@2x` menu bar icon and auto-hiding Dock icon; smoothly falls back to 60Hz cursor tracking if Accessibility hasn't been granted yet.
-  - **Linux (X11 / XWayland + Wayland fallback)**: Native C helper (`linux-hook`, `XInput2` + `XFixesHideCursor` with automatic cursor restoration on process exit), XDG autostart (`~/.config/autostart/meowcursor.desktop`), and automatic 60Hz polling fallback on pure Wayland.
-- **Privacy-First & 100% Offline**:
-  - **Hidden in screenshots, screen recordings, and screen shares by default** (`WDA_EXCLUDEFROMCAPTURE` on Windows / `NSWindowSharingNone` on macOS — toggleable in Cursor settings).
-  - Zero telemetry, zero network calls, zero ads, and never logs typed keys (only detects media volume keys).
-- **Custom Pets & Studio Extras**: Drag-and-drop `.catcursor`, `.png`, `.webp`, or `.gif` custom pets, synthesized offline Web Audio animal voices, multi-monitor mixed-DPI support, global hotkey (`Alt + Shift + C`), and instant **English / 中文** switching.
-
----
-
-## 🖼️ Gallery
-
-<p align="center">
-  <img src="docs/preview-animals.png" alt="All 22 Built-in 3D Clay Animals & Exclusive Props" width="780" />
-</p>
-
-<p align="center">
-  <img src="docs/preview-variants.png" alt="All 32 Extra Official 3D Clay Color Variants" width="780" />
-</p>
-
-<p align="center">
-  <img src="docs/preview-actions.png" alt="Actions & 22 Signature Interactions View" width="385" />
-  <img src="docs/preview-settings.png" alt="Cursor & Display Settings View" width="385" />
-</p>
-
----
-
-## 🚀 Quick Start
-
-### Option 1: Download Prebuilt Releases (Recommended)
-Grab the latest package for your OS from **[GitHub Releases](https://github.com/Lergo55/meow-cursor/releases/latest)**:
-
-| Platform | Package | How to Run |
+| System | File | |
 | --- | --- | --- |
-| **Windows (x64)** | `MeowCursor-2.3.0-Portable.exe` | Double-click directly — portable single-file executable, no install needed |
-| **macOS (Apple Silicon / Intel)** | `MeowCursor-2.3.0-macOS-arm64.dmg` / `x64.dmg` | Drag to **Applications**. For unsigned open-source builds, run `xattr -cr /Applications/MeowCursor.app` if Gatekeeper warns |
-| **Linux (x64)** | `MeowCursor-2.3.0-Linux-x64.AppImage` / `.deb` | `chmod +x MeowCursor-*.AppImage && ./MeowCursor-*.AppImage` or `sudo apt install ./MeowCursor-*.deb` |
+| Windows 10 / 11 | `…-Windows-Setup.exe` | Recommended. One double click installs it; no administrator needed |
+| | `…-Windows-Portable.exe` | Runs without being installed, but unpacks itself at every start, which takes about 10 seconds |
+| macOS 13 or later | `…-macOS-arm64.dmg` | Apple chips (M1 and later) |
+| | `…-macOS-x64.dmg` | Intel |
+| Linux | `…-Linux-x86_64.AppImage` | The pet on the pointer only, none on the Dock |
 
-> **macOS Permissions**: To enable click/scroll reactions and hiding the native macOS pointer, allow **MeowCursor** in *System Settings → Privacy & Security → Accessibility*.
->
-> **Linux Sessions**: Full clicks, scroll, volume keys, and OS cursor hiding work natively on X11 / XWayland; pure Wayland sessions automatically switch to smooth 60Hz cursor-following mode (requires a desktop compositor for transparent overlays, enabled by default on GNOME/KDE).
+**Your system stops it the first time**, because there is no paid developer certificate:
 
-### Option 2: Run or Build From Source
+- **Mac**: press Done, then open System Settings → Privacy & Security, scroll down and press Open Anyway.
+- **Windows**: More info → Run anyway.
 
-Prerequisites: **Node.js 18+**
-- **Windows**: Uses built-in `.NET Framework csc.exe` (no Visual Studio needed).
-- **macOS**: Xcode Command Line Tools (`xcode-select --install`).
-- **Linux**: X11 dev headers (`sudo apt install -y build-essential libx11-dev libxi-dev libxfixes-dev`).
+## Permissions and privacy
+
+- **Never online**: no account, no statistics, no updates by itself. Every change to the code is checked for network requests.
+- **A Mac needs no permission** to run it. One is optional: with Accessibility allowed, pets step exactly on your icons; without it the places of the icons are estimated.
+- **Typing**: it only uses the fact that a key was pressed. Apart from the volume keys it neither looks at nor keeps which one.
+- **Music**: it only looks whether something plays. It records nothing and does not know what it is.
+
+Should the pointer ever be missing on Windows, double-click [`restore-cursor.bat`](restore-cursor.bat).
+
+## Run it from source
+
+You need Node.js 22.12 or later. On a Mac also `xcode-select --install`; on Linux `sudo apt install build-essential libx11-dev libxi-dev libxfixes-dev`.
 
 ```bash
-git clone https://github.com/Lergo55/meow-cursor.git
+git clone https://github.com/jbqvibecoding/meow-cursor.git
 cd meow-cursor
 npm install
-
-# 1. Compile the native input/cursor helper for your current OS
-npm run build:hook
-
-# 2. Launch in development mode
+npm run build:hook   # compiles this system's helper (mouse, windows, Dock)
 npm start
-
-# 3. Package distributables for your OS (output in dist/)
-npm run build:win     # Windows Portable EXE
-npm run build:mac     # macOS arm64 + x64 DMG & ZIP
-npm run build:linux   # Linux x64 AppImage & DEB
 ```
 
-> **Emergency OS Cursor Recovery**: On Windows, if your native pointer is ever stuck hidden after an unexpected interruption, double-click `restore-cursor.bat` in the repo root (or click **Restore OS cursor now** in System settings). On macOS and Linux, quitting the app automatically restores the pointer.
+To make a package: `npm run build:win`, `npm run build:mac` or `npm run build:linux`; it ends up in `dist/`. Tests: `npm test`.
 
----
+## Whose code this is
 
-## 📄 License
+| Part | From | Licence |
+| --- | --- | --- |
+| The app, 22 clay pets, sounds | [Lergo55/meow-cursor](https://github.com/Lergo55/meow-cursor) | MIT |
+| The schnauzer, how balls move, 3 barks | [awu5425/pet-cursor-win](https://github.com/awu5425/pet-cursor-win) | MIT |
+| 6 plush pets | [erikpuw/puwpet](https://github.com/erikpuw/puwpet) | MIT |
+| 7 Dotkin pets | [Abinanthan-CG/dotkin](https://github.com/Abinanthan-CG/dotkin) | Free to use, change and share, **never to be sold** |
 
-Released under the **[MIT License](LICENSE)**.
+This fork adds the life on the Dock and the taskbar, the layer that lets four kinds of pets live in one app, and what it knows about the desktop on both systems, also under the [MIT License](LICENSE).
+
+Because of the Dotkin pets the packages made here **may not be sold**. For one without that restriction set `PACKS=mit` when you build: it leaves those 7 out and keeps the other 29. The full notices are in [NOTICE.txt](NOTICE.txt).
+
+MeowCursor has nothing to do with Cat Cursor, DockCat, Boopden or PRRRT, and uses none of their code, pictures or sounds.

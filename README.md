@@ -1,114 +1,99 @@
 # MeowCursor 🐾
 
-<p align="center">
-  <strong><a href="README.md">简体中文</a> · <a href="README_EN.md">English</a></strong>
-</p>
+<p align="center"><b>简体中文</b> · <a href="README_EN.md">English</a></p>
+
+桌面宠物，一个程序里有两种：一种**跟着鼠标指针跑**，也可以直接代替箭头；一种**住在 Dock 上**（Windows 上是任务栏），自己散步、打盹、玩图标。Windows 和 macOS 都能用，免费、开源、不联网。
+
+<p align="center"><img src="docs/dock.webp" alt="雪纳瑞、噬空猫、毛绒橘猫和柯基住在 Dock 上，狐狸站在窗口上，黑猫跟着指针" width="860" /></p>
+<p align="center"><sub>桌面是画出来的示意图，宠物和它们的东西是程序里的真实画面。</sub></p>
+
+## 跟着指针的宠物
+
+- **跟着走**：你动它追，停下来它就坐下、伸懒腰，久了睡着。
+- **有反应**：点击时伸爪拍一下，拖东西时被拎起来，滚轮让它打滚，快速晃鼠标它会头晕。22 只软陶宠物还各有一套专属互动，比如柴犬用飞机耳扑指针、青蛙伸舌头粘它。
+- **代替箭头**：换成宠物的专属道具、猫爪印或小圆点；也可以保留系统箭头，让宠物跟在旁边。
+- **不碍事**：打字时变淡，玩游戏、看视频、放映时自动让开，默认不出现在截屏和录屏里。
+
+`Alt + Shift + C` 开关指针宠物。
+
+## 住在 Dock 和任务栏上的宠物
+
+- **最多 5 只**，在 Dock 或任务栏的上沿散步、打盹，拍一拍图标、闻一闻、从上面跳过去。
+- **能上手**：指针在它身上来回动就是抚摸，按住能拎起来，甩出去会翻个跟头再落地。
+- **爬窗口**：自己会爬到附近的窗口上沿，窗口移动它跟着走，窗口关了就掉下来。也可以把它放上去。
+- **互相来往**：碰鼻子、舔毛、追着跑、吵架、一起散步，困了挨着睡。
+- **玩具和家当**：毛线球、弹力球、网球、逗猫棒、零食；食盆到点自动添粮，小床到点上床。都能拖着换地方。
+- **听歌**：电脑放音乐时坐着跟着摇。
+- **应景**：冬天下雪、春天飘花瓣、夏夜有萤火虫、秋天落叶，新年放烟花；节气和节日当天会说一声。
+- **提醒**（默认关）：喝水、起身、看远处，或者自己写一条。只算你坐在电脑前的时间。
+- **喂文件**（默认关）：文件拖到它身上松手，它就替你丢进回收站或废纸篓，能还原。
+
+右键点宠物有菜单。`Alt + Shift + H` 把所有宠物藏起来，再按一次回来。两种宠物各有开关，可以只用一种。
+
+## 36 只宠物，4 种画风
+
+哪一只都可以跟着指针，也都可以住在 Dock 上。
+
+<p align="center"><img src="docs/pets.webp" alt="36 只宠物：软陶 22 只、3D 毛绒 6 只、Dotkin 7 只、雪纳瑞 1 只" width="860" /></p>
+
+软陶宠物另外还有 32 套配色（[看图](docs/preview-variants.png)），也能导入自己的图片或 `.catcursor` 文件。
 
 <p align="center">
-  <strong>免费、开源、100% 本地离线运行的跨平台 3D 软陶动态宠物指针应用（v2.3 · Windows / macOS / Linux）</strong><br/>
-  <em>Free, open-source, 100% offline 3D polymer-clay animated desktop pet cursor for Windows, macOS &amp; Linux</em>
+  <img src="docs/settings-pets.webp" alt="设置：选宠物" width="425" />
+  <img src="docs/settings-dock.webp" alt="设置：任务栏宠物" width="425" />
 </p>
 
-<p align="center">
-  <img src="docs/preview-home.png" alt="MeowCursor v2.3 Studio Atelier" width="780" />
-</p>
+## 下载
 
----
+打开 [Actions](https://github.com/jbqvibecoding/meow-cursor/actions/workflows/ci.yml)，点最上面一条打勾的记录，页面底部 Artifacts 里按系统挑一个。**下载要先登录 GitHub**，文件保留 90 天。
 
-## ✨ 特性亮点 · Highlights
-
-- **全新三栏「软陶工坊」工作室界面（MeowCursor Studio）**：
-  - 左侧 74px 导航轨（宠物 / 动作 / 指针 / 设置）+ 常驻 3D 陶瓷底座互动舞台 + 右侧宽敞工坊面板，切换任意页面均可实时预览宠物与专属道具反馈，彻底告别反复开关侧边抽屉。
-- **22 只 3D 软陶小动物 × 54 套官方 3D 软陶配色（832 张高清精灵帧）**：
-  - 每只动物内置 7 种核心姿态 + 8 帧连续生物步态跑动循环 + 1 张独立 3D 软陶专属道具，**全部 54 款官方配色**（奶牛猫、蓝猫、雪白猫、美短银、三色柯基、黑柴、白柴、北极狐、耳廓狐、棕色熊猫、白虎、薄荷蛙、雪鸮等）均为独立 3D 软陶精灵组，配合预烘焙模切贴纸缓存与脏矩形刷新（`0.018 ms/帧`），零撕裂、零穿帮、丝滑锁帧。
-  - **猫咪 Cats**：短毛黑猫、大橘猫、三花猫、暹罗猫
-  - **狗狗 Dogs**：小柯基、柴犬、斑点狗
-  - **蜘蛛 Spiders**：小跳蛛、毛绒蜘蛛
-  - **小宠 Small pets**：小仓鼠、垂耳兔、小黄鸭、小刺猬
-  - **野生 Wild**：小熊猫、小狐狸、小螃蟹、水豚卡皮（头顶橘子）、大熊猫、小老虎、小企鹅、小青蛙、猫头鹰
-- **22 款一宠一物实拍 3D 软陶专属道具指针**：
-  - **月亮铃铛**（黑猫）、**小鱼干**（大橘）、**招财金币**（三花）、**蓝宝石**（暹罗）、**爱心面包**（柯基）、**红围巾**（柴犬）、**小骨头**（斑点狗）、**放大镜**（跳蛛）、**粉毛线球**（毛绒蜘蛛）、**葵花籽**（仓鼠）、**胡萝卜**（垂耳兔）、**游泳圈**（小黄鸭）、**小苹果**（小刺猬）、**嫩竹叶**（小熊猫）、**红枫叶**（小狐狸）、**大珍珠**（螃蟹）、**温泉毛巾**（水豚）、**竹笋**（大熊猫）、**小肉排**（小老虎）、**小雪球**（小企鹅）、**荷叶**（小青蛙）、**小星星**（猫头鹰）。
-  - 点击或闲置互动触发对应专属粒子特效与 Web Audio 音效；同时保留 **猫爪印**、**小圆点** 与 **系统原指针** 模式。
-- **22 套动物习性专属光标互动（总开关 + 逐只独立开关）**：
-  - 按真实习性响应光标（静止靠近、快速划过、闲置主动触发，且**点击宠物本体即可立刻触发**）：黑猫扑光标、橘猫翻滚抱扑、三花伸爪勾拍、暹罗蹭铃铛、柯基扭屁股拱、柴犬飞机耳扑、斑点狗追咬摇尾、跳蛛吊丝跳扑、毛绒蛛织网拉光标、仓鼠塞颊囊、垂耳兔蹬腿后跳、小黄鸭啄水花、小刺猬蜷刺球滚、小熊猫举爪投降扑、狐狸扑雪式扎扑、螃蟹钳夹、水豚蹭光标泡澡、大熊猫抱竹笋打滚、小老虎虎扑光标、小企鹅肚皮滑行、小青蛙舌头粘光标、猫头鹰歪头盯光标。
-- **9 种完整桌面互动状态**：🐾 移动 · 🖐️ 点击 · 🧲 拖拽（拎颈摆荡）· 🌀 滚轮 · 💫 晃动 · 💤 休息 · 🔊 音量键 · 🎾 玩道具 · ✨ 专属互动。
-- **Windows · macOS · Linux 全平台支持 & 隐私零采集**：
-  - **Windows 10 / 11**：原生 Win32 低级钩子（`win-hook.exe`），完整覆盖屏幕底边并在 **任务栏、开始菜单与右键菜单** 上方置顶不遮挡；独立看门狗进程确保系统指针永不丢失。
-  - **macOS 11+（Apple Silicon & Intel）**：原生 Objective-C 通用二进制助手（`mac-hook`），支持全屏应用与多桌面（Spaces）悬浮显示、Retina `@2x` 菜单栏图标与自动隐藏 Dock；未授权辅助功能时平滑降级到 60Hz 光标跟随。
-  - **Linux（X11 / XWayland + Wayland 降级）**：原生 C 助手（`linux-hook`，`XInput2` + `XFixes`），支持 XDG 开机自启；纯 Wayland 会话自动平滑降级到 60Hz 跟随。
-  - **截屏 / 录屏 / 屏幕共享默认自动隐藏**，**100% 离线零采集**（无账号、无联网、无广告、不记录打字输入）。
-
----
-
-## 🖼️ 预览 · Gallery
-
-<p align="center">
-  <img src="docs/preview-animals.png" alt="All 22 Built-in 3D Clay Animals & Exclusive Props" width="780" />
-</p>
-
-<p align="center">
-  <img src="docs/preview-variants.png" alt="All 32 Extra Official 3D Clay Color Variants" width="780" />
-</p>
-
-<p align="center">
-  <img src="docs/preview-actions.png" alt="Actions & 22 Signature Interactions View" width="385" />
-  <img src="docs/preview-settings.png" alt="Cursor & Display Settings View" width="385" />
-</p>
-
----
-
-## 🚀 快速使用 · Quick Start
-
-### 方式一：直接下载对应系统安装包（推荐）
-前往 **[Releases](https://github.com/Lergo55/meow-cursor/releases/latest)** 下载：
-
-| 平台 Platform | 文件 File | 说明 Notes |
+| 系统 | 文件 | 说明 |
 | --- | --- | --- |
-| **Windows (x64)** | `MeowCursor-2.3.0-Portable.exe` | 绿色单文件免安装，双击即用 / Portable single-file EXE |
-| **macOS (Apple Silicon / Intel)** | `MeowCursor-2.3.0-macOS-arm64.dmg` / `x64.dmg` | 拖入 Applications 打开；未签名开源版首次打开可执行 `xattr -cr /Applications/MeowCursor.app` |
-| **Linux (x64)** | `MeowCursor-2.3.0-Linux-x64.AppImage` / `.deb` | `chmod +x *.AppImage && ./MeowCursor-*.AppImage` 或 `sudo apt install ./MeowCursor-*.deb` |
+| Windows 10 / 11 | `…-Windows-Setup.exe` | 推荐。双击就装好，不用管理员权限 |
+| | `…-Windows-Portable.exe` | 不安装，直接运行；每次启动要先解压，约 10 秒 |
+| macOS 13 以上 | `…-macOS-arm64.dmg` | Apple 芯片（M1 及以后） |
+| | `…-macOS-x64.dmg` | Intel 芯片 |
+| Linux | `…-Linux-x86_64.AppImage` | 只有指针宠物，没有 Dock 宠物 |
 
-> **macOS 提示**：启用点击/滚轮互动与隐藏系统原指针需在「系统设置 → 隐私与安全性 → 辅助功能」勾选 **MeowCursor**。
->
-> **Linux 提示**：X11 / XWayland 环境支持完整点击、滚轮、音量键与隐藏原指针；纯 Wayland 会话自动切换为 60Hz 光标跟随。
+**第一次打开会被系统拦下来**，因为没有买开发者证书：
 
-### 方式二：从源码运行 / 自行打包
+- **Mac**：弹窗里点“完成”，再到“系统设置 → 隐私与安全性”，拉到下面点“仍要打开”。
+- **Windows**：点“更多信息 → 仍要运行”。
 
-环境要求：Node.js 18+（Windows 自带 `csc.exe`；macOS 需 `xcode-select --install`；Linux 需 `sudo apt install -y build-essential libx11-dev libxi-dev libxfixes-dev`）。
+## 权限和隐私
+
+- **不联网**：没有账号、没有统计、没有自动更新。每次改动都会自动检查它有没有发起网络请求。
+- **Mac 不需要任何权限**就能用。只有一项可选：允许“辅助功能”后，宠物能精确踩在每个图标上；不允许时，图标位置是估算的。
+- **打字**：只用到“按了一下键”这件事。除了音量键，不看、不记是哪个键。
+- **音乐**：只看有没有声音在放，不录音，也不知道放的是什么。
+
+Windows 上万一指针没恢复，双击 [`restore-cursor.bat`](restore-cursor.bat)。
+
+## 从源码运行
+
+需要 Node.js 22.12 以上。Mac 另外要 `xcode-select --install`；Linux 要 `sudo apt install build-essential libx11-dev libxi-dev libxfixes-dev`。
 
 ```bash
-git clone https://github.com/Lergo55/meow-cursor.git
+git clone https://github.com/jbqvibecoding/meow-cursor.git
 cd meow-cursor
 npm install
-
-# 1. 自动编译当前系统的原生钩子助手（win-hook.exe / mac-hook / linux-hook）
-npm run build:hook
-
-# 2. 开发模式启动
+npm run build:hook   # 编译这个系统的小助手（鼠标、窗口、Dock）
 npm start
-
-# 3. 按当前系统打包安装包（输出到 dist/）
-npm run build:win     # Windows Portable EXE
-npm run build:mac     # macOS arm64 + x64 DMG & ZIP
-npm run build:linux   # Linux x64 AppImage & DEB
 ```
 
-> 应急恢复系统原生鼠标：Windows 如遇极端情况指针异常，双击根目录 `restore-cursor.bat` 即可瞬间恢复；macOS / Linux 退出应用自动恢复。
+打包：`npm run build:win`、`npm run build:mac` 或 `npm run build:linux`，结果在 `dist/`。测试：`npm test`。
 
----
+## 代码来自哪里
 
-## 🌍 English Summary
+| 部分 | 来源 | 许可证 |
+| --- | --- | --- |
+| 程序本体、22 只软陶宠物、音效 | [Lergo55/meow-cursor](https://github.com/Lergo55/meow-cursor) | MIT |
+| 雪纳瑞、球的物理、3 段狗叫 | [awu5425/pet-cursor-win](https://github.com/awu5425/pet-cursor-win) | MIT |
+| 6 只毛绒宠物 | [erikpuw/puwpet](https://github.com/erikpuw/puwpet) | MIT |
+| 7 只 Dotkin 宠物 | [Abinanthan-CG/dotkin](https://github.com/Abinanthan-CG/dotkin) | 可以免费用、改、分享，**禁止出售** |
 
-Looking for the full English documentation? Read **[README_EN.md](README_EN.md)**!
+这个 fork 加的是 Dock 和任务栏上的生活、四种画风的统一接口，以及两个系统上的桌面识别，同样是 [MIT](LICENSE)。
 
-**MeowCursor** is a free, MIT-licensed, 100% offline desktop pet cursor companion for **Windows, macOS, and Linux**:
-- **22 studio 3D polymer-clay animals × 54 official 3D clay color looks** (`832` pre-baked sprites, `0.018 ms/frame` dirty-rect rendering)
-- **22 bespoke die-cut 3D clay cursor props** + **22 signature cursor interactions** (pounce, roll & hug, hook swat, butt wiggle, snow dive, bamboo roll, belly slide, tongue snap & more)
-- **Redesigned 3-column MeowCursor Studio UI** with a persistent live 3D ceramic pedestal stage, zero-scroll color preset bar, drag-and-drop custom pet import/export, `Alt + Shift + C` instant toggle, and automatic screenshot/screen-share hiding
-- Download ready-to-run builds for **Windows (`.exe`)**, **macOS (`arm64` / `x64` `.dmg` & `.zip`)**, and **Linux (`.AppImage` & `.deb`)** on **[GitHub Releases](https://github.com/Lergo55/meow-cursor/releases/latest)**.
+因为带着 Dotkin 的宠物，默认的安装包**不能拿去卖**。要一个没有这条限制的版本，打包时加上 `PACKS=mit`，会少这 7 只，其余 29 只照常。完整的版权说明在 [NOTICE.txt](NOTICE.txt)。
 
----
-
-## 📄 开源协议 · License
-
-本项目采用 **[MIT License](LICENSE)** 开源。
+MeowCursor 与 Cat Cursor、DockCat、Boopden、PRRRT 没有关系，也没有用它们的代码、图片或声音。
