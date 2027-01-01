@@ -1,0 +1,171 @@
+MeowCursor: whose work this is
+==============================
+
+MeowCursor is put together from the work of several people. All of it is free to use. Everything but the animals of dotkin may
+also be sold or be part of something else; those may be used, changed and given away, but never sold (see 4).
+
+1. The app
+   Copyright (c) 2026 Lergo55, MIT License. https://github.com/Lergo55/meow-cursor
+   The app for Windows, macOS and Linux, the 22 clay pets with their pictures and props, the settings window, the sounds.
+   What this fork adds is under the same licence, Copyright (c) 2026 MeowCursor contributors: the life on the Dock and the
+   taskbar (src/dock), what the app learns about the desktop (native/win-desk.cs, native/mac-desk.m), the layer that lets
+   different kinds of pets live in one app (src/pets), and the tests.
+
+2. The schnauzer
+   Copyright (c) 2026 awu5425, MIT License. https://github.com/awu5425/pet-cursor-win
+   engines/schnauzer and src/pets/wasm/schnauzer.wasm; how the ball moves and looks (its src/yarn.rs, in src/dock/toys.js);
+   which windows a pet can stand on (its src/win32/desktop.rs, in native/win-desk.cs); the three barks in src/assets/sounds.
+   Eight more sounds of that project are for non-commercial use only. They are not in here.
+   It is drawn with tiny-skia, Copyright (c) 2011 Google Inc., Copyright (c) 2020 Yevhenii Reizner, BSD 3-Clause License, and
+   small libraries that it needs: arrayref, Copyright (c) 2015 David Roundy, BSD 2-Clause License; arrayvec, Copyright (c)
+   2015-2023 Ulrik Sverdrup "bluss"; bytemuck, Copyright (c) 2019 Daniel "Lokathor" Gee; strict-num, Copyright (c) 2022
+   Yevhenii Reizner; cfg-if, Copyright (c) 2014 Alex Crichton; log, Copyright (c) 2014 The Rust Project Developers; all five
+   under the MIT License.
+
+3. The plush pets
+   Copyright (c) 2026 erikpuw, MIT License. https://github.com/erikpuw/puwpet
+   engines/puwpet, src/pets/wasm/puwpet.wasm and src/pets/puwpet-shader.js; how a full screen is told from a large window
+   (its src/fullscreen.rs, in native/win-desk.cs).
+
+4. VOID EATER, Miko, and dotkin's fox, dog, rabbit, hamster and capybara
+   Copyright (c) 2026 Dotkin Contributors, Dotkin Free-Use License (No-Sale). https://github.com/Abinanthan-CG/dotkin
+   engines/dotkin, src/pets/dotkin.js and src/pets/wasm/dotkin.wasm.
+   As long as they are part of it, this app may not be sold either, nor be part of something that is sold.
+   A package with "MIT" in its name is made without them (PACKS=mit).
+
+5. Electron and what it consists of
+   Copyright (c) Electron contributors, Copyright (c) 2013-2020 GitHub Inc., MIT License. https://www.electronjs.org
+   Chromium, Node.js and the rest of it: https://github.com/electron/electron, and LICENSES.chromium.html beside the program
+   on Windows and Linux.
+
+MeowCursor has nothing to do with Cat Cursor, DockCat, Boopden, PRRRT, or with the people who make them. Nothing of theirs is
+in here: no code, no pictures, no sounds.
+
+
+------------------------------------------------------------------------------------------------------------------------------
+MIT License
+------------------------------------------------------------------------------------------------------------------------------
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+------------------------------------------------------------------------------------------------------------------------------
+Dotkin (4)
+------------------------------------------------------------------------------------------------------------------------------
+
+Dotkin Free-Use License (No-Sale)
+
+Copyright (c) 2026 Dotkin Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to use,
+copy, modify, merge, publish, and distribute copies of the Software, subject
+to the following conditions:
+
+1. Free Distribution Only (No Sale): You may not sell, resell, rent, lease,
+   or otherwise charge a fee for the Software, any modified version of it, or
+   access to it (including placing it behind a paywall or bundling it as part
+   of a paid product or paid service) without prior written permission from
+   the copyright holder. Any distribution of the Software or derivative works
+   must be made available completely free of charge.
+
+2. Permitted Use: Subject to Section 1, you may use the Software for any
+   purpose—including personal, educational, and workplace use—and you may
+   modify it and share your changes freely.
+
+3. Attribution & License Notice: The above copyright notice and this
+   permission notice shall be included in all copies or substantial portions
+   of the Software, and any modified distributions must remain subject to
+   these same terms.
+
+4. No Warranty & Limitation of Liability: THE SOFTWARE IS PROVIDED "AS IS",
+   WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+   TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+   LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+   CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+   SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+------------------------------------------------------------------------------------------------------------------------------
+tiny-skia (2)
+------------------------------------------------------------------------------------------------------------------------------
+
+Copyright (c) 2011 Google Inc. All rights reserved.
+Copyright (c) 2020 Yevhenii Reizner All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in
+    the documentation and/or other materials provided with the
+    distribution.
+
+  * Neither the name of the copyright holder nor the names of its
+    contributors may be used to endorse or promote products derived
+    from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+------------------------------------------------------------------------------------------------------------------------------
+arrayref (2)
+------------------------------------------------------------------------------------------------------------------------------
+
+Copyright (c) 2015 David Roundy <roundyd@physics.oregonstate.edu>
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the
+   distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

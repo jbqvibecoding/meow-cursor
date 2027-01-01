@@ -24,7 +24,7 @@ module.exports = {
   directories: { output: 'dist', buildResources: 'build' },
   extraMetadata: { author: 'MeowCursor contributors' }, // the "company" in the properties of the program on Windows
   files: ['src/**/*', 'package.json', ...(mit ? ['!src/pets/dotkin.js', '!src/pets/wasm/dotkin.wasm'] : [])],
-  extraResources: [{ from: 'presets', to: 'presets' }],
+  extraResources: ['presets', 'NOTICE.txt'],
   afterPack: seal,
   publish: null,
 

@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('meowAPI', {
   onIconsAllowed: (cb) => ipcRenderer.on('icons:allowed', (_event, allowed) => cb(allowed)),
   minimizeWindow: () => ipcRenderer.send('window:minimize'),
   closeWindow: () => ipcRenderer.send('window:close'),
+  openNotice: () => ipcRenderer.send('notice:open'),
   quitApp: () => ipcRenderer.send('app:quit'),
   restoreCursor: () => ipcRenderer.send('cursor:restore')
 });

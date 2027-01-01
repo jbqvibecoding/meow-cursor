@@ -4,7 +4,7 @@
   const { clamp } = Pets;
   const GRAVITY = 1700;
 
-  // ---- the ball. Its physics and its looks are those of pet-cursor-win's src/yarn.rs (MIT License, see NOTICE), here seen
+  // ---- the ball. Its physics and its looks are those of pet-cursor-win's src/yarn.rs (MIT License, see NOTICE.txt), here seen
   // from the side. One looks down on it a little: sine and cosine of 22 degrees.
   const SE = 0.3746066, CE = 0.9271839;
   const BALLS = {

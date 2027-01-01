@@ -90,6 +90,13 @@ jobs:
       - name: Start and close what was packed (Linux)
         if: matrix.id == 'linux' && !cancelled()
         run: xvfb-run -a -s '-screen 0 1280x720x24' npx electron --no-sandbox test/packaged.js dist shots
+      - name: The same without the animals that may not be sold (Linux)
+        if: matrix.id == 'linux' && !cancelled()
+        env:
+          PACKS: mit
+        run: |
+          npx electron-builder --config electron-builder.config.js --linux dir --publish never -c.directories.output=dist-mit
+          xvfb-run -a -s '-screen 0 1280x720x24' npx electron --no-sandbox test/packaged.js dist-mit shots/mit
 
       - name: Keep the pictures
         if: always()

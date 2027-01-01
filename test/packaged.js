@@ -1,5 +1,6 @@
 // The packed app the way somebody gets it: installed, started, set to start with the computer, closed, removed again.
 //   CI=1 electron test/packaged.js <folder with the packages> <folder for the pictures>
+// PACKS=mit: the package is the one without dotkin's animals, and somebody who had some of them gets others.
 // It uses the real folder for the settings and, on Windows and macOS, really installs. So it is for a computer that is thrown
 // away afterwards, and refuses to run where somebody has the app already.
 const fs = require('fs');
@@ -13,6 +14,7 @@ const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const [from, out] = args.slice(-2).map((d) => path.resolve(d));
 const WIN = process.platform === 'win32', MAC = process.platform === 'darwin', PORT = 9333;
 const home = path.join(app.getPath('appData'), 'meow-cursor'); // where the packed app keeps its settings
+const ALL = process.env.PACKS !== 'mit';
 const AT_LOGIN = '--at-login', RUN = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 
 const problems = [];
@@ -94,10 +96,12 @@ async function isAlive(name) {
   const begun = Date.now();
   if (!(await until(async () => (await pages()).some((p) => p.url.includes('overlay.html')), 90, `${name} to start`))) return false;
   console.log(`      ${name}: there after ${((Date.now() - begun) / 1000).toFixed(1)} s`);
-  const engines = process.platform === 'linux' ? ['clay', 'dotkin'] : ['clay', 'dotkin', 'puwpet', 'schnauzer'];
+  const engines = ['clay', ...(ALL ? ['dotkin'] : []), ...(process.platform === 'linux' ? [] : ['puwpet', 'schnauzer'])];
   const patience = /Intel/.test(name) ? 120 : 30; // on Apple chips everything of it is translated first
   const ready = await until(() => ask('overlay.html', `!!overlay.pointerPet.pet && ${JSON.stringify(engines)}.every((e) => Pets.ENGINES[e].ready)`), patience, `these engines: ${engines.join(', ')}`);
   if (ready) check(true, `${name}: the pet on the pointer is there, and these engines: ${engines.join(', ')}`);
+  const who = JSON.parse((await ask('overlay.html', 'JSON.stringify([Pets.all.length, overlay.pointerPet.spec.id, !!Pets.ENGINES.dotkin])')) || '[]');
+  check(String(who) === String(ALL ? [36, 'dotkin:void_eater', true] : [29, 'shorthair', false]), `${name}: ${who[0]} pets to choose from, on the pointer is ${who[1]}`);
   if (process.platform === 'linux') return true;
   const landed = `overlay.dock.residents.length === ${PETS.length} && overlay.dock.residents.every((r) => r.pet && r.mode === 'floor')`;
   await until(() => ask('overlay.html', landed), 40, 'the pets to stand');

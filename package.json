@@ -4,10 +4,10 @@
   "description": "Free, offline, open-source 3D polymer-clay animated desktop pet cursor companion for Windows, macOS & Linux — 22 animals, 54 official 3D clay looks, 8-frame running claymation, 22 bespoke 3D clay props, 22 signature cursor interactions & synthesized sounds.",
   "author": "Lergo55",
   "license": "MIT",
-  "homepage": "https://github.com/Lergo55/meow-cursor",
+  "homepage": "https://github.com/jbqvibecoding/meow-cursor",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Lergo55/meow-cursor.git"
+    "url": "git+https://github.com/jbqvibecoding/meow-cursor.git"
   },
   "main": "src/main/index.js",
   "scripts": {

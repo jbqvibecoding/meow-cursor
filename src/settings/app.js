@@ -796,6 +796,11 @@
     $('aboutSub').textContent = zh
       ? `100% 本地离线 · 免费开源 · ${Pets.all.length} 只宠物 · Win / macOS / Linux`
       : `100% offline · Open source · ${Pets.all.length} pets · Win / macOS / Linux`;
+    const from = { puwpet: 'puwpet (erikpuw)', dotkin: 'dotkin', schnauzer: 'pet-cursor-win (awu5425)' };
+    $('aboutFrom').textContent = [`${zh ? '软陶宠物与应用' : 'Clay pets and the app'}: MeowCursor (Lergo55)`]
+      .concat(Pets.ORDER.filter((e) => from[e]).map((e) => `${zh ? Pets.STYLES[e].labelZh : Pets.STYLES[e].labelEn}: ${from[e]}`))
+      .join(' · ');
+    $('btnNotice').textContent = zh ? '来源与许可证' : 'Credits and licences';
 
     $('allStatesModalTitle').textContent = dict.allStates;
     $('allStatesModalSub').textContent = zh
@@ -1575,6 +1580,7 @@
     $('btnMinimize').addEventListener('click', () => window.meowAPI && window.meowAPI.minimizeWindow());
     $('btnClose').addEventListener('click', () => window.meowAPI && window.meowAPI.closeWindow());
     $('btnQuit').addEventListener('click', () => window.meowAPI && window.meowAPI.quitApp());
+    $('btnNotice').addEventListener('click', () => window.meowAPI && window.meowAPI.openNotice());
     $('btnRestoreCursor').addEventListener('click', () => {
       if (window.meowAPI) window.meowAPI.restoreCursor();
       showToast(isZh() ? '已恢复系统原生指针' : 'System cursor restored');

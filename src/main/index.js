@@ -416,6 +416,7 @@ ipcMain.on('window:minimize', () => {
 ipcMain.on('window:close', () => {
   if (settingsWindow) settingsWindow.close();
 });
+ipcMain.on('notice:open', () => shell.openPath(path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', '..'), 'NOTICE.txt')));
 ipcMain.on('app:quit', () => quitCleanly());
 ipcMain.on('cursor:restore', () => mouse.helper.send('CURSOR_FORCE_RESTORE'));
 ipcMain.on('dock:tell', (ev, what, more) => dockPets && dockPets.told(overlays.of(ev.sender), what, more));

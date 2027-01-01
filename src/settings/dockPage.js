@@ -213,8 +213,8 @@
       const add = make('button', 'dock-slot empty');
       add.append(make('span', 'plus', '+'), make('span', 'name', this.say('add')));
       add.addEventListener('click', () => {
-        const here = new Set(this.cards.map((c) => c.id)), free = (id) => !here.has(id) && Pets.has(Pets.engineOf(Pets.find(id)));
-        const id = FIRST.find(free) || Pets.all.map((p) => p.id).find(free);
+        const here = new Set(this.cards.map((c) => c.id)), free = Pets.all.filter((p) => !here.has(p.id) && Pets.has(Pets.engineOf(p))).map((p) => p.id);
+        const id = FIRST.find((f) => free.includes(f)) || free[0];
         this.chosen = this.cards.length;
         this.patch({ pets: [...this.cards, { id, presetId: null, wears: null }] });
       });
