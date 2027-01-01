@@ -1,6 +1,6 @@
 // electron test/sheet/run.js out.png [query]   draws the contact sheet with the app's own Electron and saves it.
 // Ends with 1 when a pet cannot be drawn. In CI this is what shows whether the graphics driver there takes the shaders.
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { inLog } = require('../log-picture');
@@ -19,6 +19,7 @@ const fail = (text) => {
 setTimeout(() => fail('The sheet was not finished after 4 minutes.'), 240000);
 
 app.whenReady().then(async () => {
+  session.defaultSession.setSpellCheckerLanguages([]); // it would fetch a dictionary
   const win = new BrowserWindow({ width: 1200, height: 900, show: false, webPreferences: { offscreen: false, backgroundThrottling: false } });
   win.webContents.on('console-message', (_e, _level, message) => {
     if (!/GPU stall due to ReadPixels/.test(message)) console.log('page:', message);

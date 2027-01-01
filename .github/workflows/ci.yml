@@ -75,6 +75,10 @@ jobs:
           SOFTWARE_GL: 1
         run: for s in pointer manners dock things desktop days; do xvfb-run -a -s '-screen 0 1280x720x24' npx electron --no-sandbox test/app/run.js $s shots || failed=1; done; exit ${failed:-0}
 
+      - name: Measure what it takes
+        if: matrix.id != 'linux' && !cancelled() && contains(github.event.head_commit.message, '[cost]')
+        run: npx electron test/app/run.js real-cost shots
+
       # Packed even if something above has gone wrong, but only kept if nothing has.
       - name: Pack it
         if: ${{ !cancelled() }}

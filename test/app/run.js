@@ -118,9 +118,9 @@ app.whenReady().then(async () => {
 
   // ---- what a scene can do
   const api = {
-    W, H, wait, until, problems, app, fakes,
+    W, H, real, wait, until, problems, app, fakes,
     in: (code) => shown().webContents.executeJavaScript(code, true),
-    settings: (patch) => pages('settings/index.html')[0].webContents.executeJavaScript(`meowAPI.updateSettings(${JSON.stringify(patch)})`),
+    settings: (patch) => shown().webContents.executeJavaScript(`meowAPI.updateSettings(${JSON.stringify(patch)})`),
     check(ok, what) {
       console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}`);
       if (!ok) problems.push(what);
@@ -174,9 +174,11 @@ app.whenReady().then(async () => {
       inLog(file);
     }
   };
-  const painter = new BrowserWindow({ show: false });
-  await painter.loadFile(path.join(__dirname, 'desktop.html'));
-  if (!real) await api.in(`(${watchWiping})()`);
+  const painter = real ? null : new BrowserWindow({ show: false });
+  if (!real) {
+    await painter.loadFile(path.join(__dirname, 'desktop.html'));
+    await api.in(`(${watchWiping})()`);
+  }
 
   try {
     await scene(api);
