@@ -52,6 +52,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - shell: bash
+        run: for i in 1 2 3 4; do npx install-electron && exit; sleep 15; done; exit 1
       - run: npm run build:hook
       - env:
           MINUTES: 30

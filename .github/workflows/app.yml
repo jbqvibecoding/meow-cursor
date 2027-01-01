@@ -31,6 +31,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libx11-dev libxi-dev libxfixes-dev xvfb
       - run: npm ci
+      # It fetches its program itself when it is first used. Here that has a step of its own, which tries again if the network fails.
+      - name: Fetch Electron
+        shell: bash
+        run: for i in 1 2 3 4; do npx install-electron && exit; sleep 15; done; exit 1
       - name: Compile the native helper
         run: npm run build:hook
       - name: What the helper can do here
