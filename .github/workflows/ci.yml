@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # to see which packages are there already
 
 env:
   # "[pictures]" in the commit message prints them into the log too (test/log-picture.js turns them back).
@@ -32,7 +33,7 @@ jobs:
         include:
           - { name: Windows, os: windows-latest, id: win }
           - { name: macOS, os: macos-latest, id: mac }
-          # A virtual machine without a graphics card: clay pets have to take the place of the plush ones. Keeps no packages.
+          # A virtual machine without a graphics card: clay pets have to take the place of the plush ones.
           - { name: macOS on Intel, os: macos-15-intel, id: mac, also: -intel, no_plush: 1 }
           - { name: Linux, os: ubuntu-latest, id: linux }
     steps:
@@ -117,12 +118,23 @@ jobs:
       - if: matrix.id == 'win'
         uses: actions/upload-artifact@v7
         with: { path: dist/*-Windows-Portable.exe, archive: false, retention-days: 90 }
-      - if: matrix.id == 'mac' && !matrix.also
+      # Both Macs pack for both chips. Each keeps the one that it could start as it is, and the other one too unless it is there
+      # already: on some days no Mac with an Apple chip is free.
+      - if: matrix.id == 'mac'
         uses: actions/upload-artifact@v7
-        with: { path: dist/*-macOS-arm64.dmg, archive: false, retention-days: 90 }
-      - if: matrix.id == 'mac' && !matrix.also
+        with: { path: "dist/*-macOS-${{ matrix.also && 'x64' || 'arm64' }}.dmg", archive: false, overwrite: true, retention-days: 90 }
+      - name: Is the one for the other chip there?
+        if: matrix.id == 'mac'
+        id: other
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHIP: ${{ matrix.also && 'arm64' || 'x64' }}
+        run: |
+          echo "chip=$CHIP" >> "$GITHUB_OUTPUT"
+          echo "there=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq "any(.artifacts[]; .name | endswith(\"-macOS-$CHIP.dmg\"))")" >> "$GITHUB_OUTPUT"
+      - if: matrix.id == 'mac' && steps.other.outputs.there != 'true'
         uses: actions/upload-artifact@v7
-        with: { path: dist/*-macOS-x64.dmg, archive: false, retention-days: 90 }
+        with: { path: "dist/*-macOS-${{ steps.other.outputs.chip }}.dmg", archive: false, overwrite: true, retention-days: 90 }
       - if: matrix.id == 'linux'
         uses: actions/upload-artifact@v7
         with: { path: dist/*.AppImage, archive: false, retention-days: 90 }
@@ -133,12 +145,14 @@ jobs:
     if: contains(github.event.head_commit.message, '[long]')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
+    env:
+      NO_PLUSH: ${{ matrix.no_plush }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: Windows, os: windows-latest }
-          - { name: macOS, os: macos-15 }
+          - { name: macOS, os: macos-15-intel, no_plush: 1 }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

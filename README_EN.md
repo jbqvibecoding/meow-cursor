@@ -61,6 +61,27 @@ Open [Actions](https://github.com/jbqvibecoding/meow-cursor/actions/workflows/ci
 - **Mac**: press Done, then open System Settings → Privacy & Security, scroll down and press Open Anyway.
 - **Windows**: More info → Run anyway.
 
+## What it costs your computer
+
+Measured on real Windows and macOS desktops at GitHub, a few seconds for each line. 100% of the processor means **one core** is fully busy (Task Manager shows the average of all cores: divide by 4 on a computer with 4). The memory is the number you see in Task Manager and Activity Monitor.
+
+| | Windows: processor | Memory | Mac (Intel): processor | Memory |
+|---|---|---|---|---|
+| Only the pet on the pointer, which keeps moving | 58% (drawing 48%) | 166 MB | 28% (drawing 5%) | 257 MB |
+| Only the pet on the pointer, at rest | 36% (drawing 31%) | 161 MB | 12% (drawing 4%) | 208 MB |
+| 1 on the Dock or taskbar | 45% (drawing 38%) | 179 MB | 17% (drawing 4%) | 224 MB |
+| 3 | 58% (drawing 44%) | 177 MB | 38% (drawing 9%) | 292 MB |
+| 5 | 62% (drawing 36%) | 184 MB | 56% (drawing 11%) | 286 MB |
+| These 5 asleep | 20% (drawing 10%) | 183 MB | 21% (drawing 2%) | 235 MB |
+| Hidden while something fills the screen | 1% (drawing 0%) | 176 MB | 4% (drawing 1%) | 220 MB |
+| The settings window is open | 146% (drawing 121%) | 346 MB | 59% (drawing 36%) | 416 MB |
+
+- **Both are virtual machines without a graphics card**, so the processor has to do the drawing: the part in brackets. On a computer with a graphics card, that card does most of it. How much is left there has not been measured.
+- The Mac only manages about 30 pictures a second (the Windows machine about 60), and it cannot draw the 3D plush pets: similar clay ones took their place.
+- A Mac with an Apple chip (a virtual M1) manages 60 pictures a second, plush pets included: 33% for the pet on the pointer while it keeps moving, 58% for 5 on the Dock, 19% while they sleep. Its memory has not been measured in the same way yet.
+- The system itself puts all windows on the screen, and that is not in the table: while pets move it takes 2–18% more on the Windows machine and 7–12% more on the Mac.
+- It does not take more and more: with 5 pets on Windows for 30 minutes the memory went down from 178 MB to about 75 MB and then stayed there.
+
 ## Permissions and privacy
 
 - **Never online**: no account, no statistics, no updates by itself. Every change to the code is checked for network requests.
