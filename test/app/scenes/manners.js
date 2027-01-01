@@ -1,7 +1,7 @@
 // When the pointer pet has to make way, and when the system's arrow has to be there.
 const { screens, look } = require('../look');
 
-module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings, fakes, in: page }) => {
+module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings, crash, fakes, in: page }) => {
   const last = () => fakes.mouse.sent.filter((l) => l.startsWith('CURSOR')).pop();
   const { pet, inked, gone, shows, fades } = look(page);
   const box = { x: Math.round(W / 2 - 260), y: Math.round(H / 2 - 170), width: 520, height: 300 };
@@ -34,6 +34,11 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings,
   check((await gone()) && last() === 'CURSOR_RESTORE', 'a full screen gets its own arrow and nothing else');
   desk(screens(W, H));
   check((await shows(100)) && last() === 'CURSOR_HIDE', 'afterwards it is there again');
+
+  const said = fakes.mouse.sent.length;
+  await crash();
+  check(fakes.mouse.sent.slice(said).find((l) => l.startsWith('CURSOR')) === 'CURSOR_RESTORE', 'when the page that draws it dies, the arrow is back at once');
+  check((await shows(100)) && last() === 'CURSOR_HIDE', 'and then there is a new page');
 
   await settings({ pointerMode: 'own' });
   await until(() => last() === 'CURSOR_RESTORE', 5, "the system's arrow");

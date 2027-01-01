@@ -25,9 +25,10 @@ function nativeHandle(win) {
 }
 
 class Overlays {
-  // onShown(overlay) is called when a window can be seen for the first time, and on Windows once more when it has settled.
-  constructor({ inScreenshots, onShown }) {
-    Object.assign(this, { inScreenshots, onShown, all: [] });
+  // onShown(overlay) is called when a window can be seen for the first time, and on Windows once more when it has settled;
+  // onLost() when one of them has crashed.
+  constructor({ inScreenshots, onShown, onLost }) {
+    Object.assign(this, { inScreenshots, onShown, onLost, all: [], crashes: [] });
   }
 
   // One for every screen. A screen that is still the same keeps its window: the system reports a change as soon as the Dock
@@ -95,7 +96,19 @@ class Overlays {
         this.onShown(overlay);
       }, 180);
     });
+    win.webContents.on('render-process-gone', (_ev, { reason }) => this.lost(win, reason));
     return overlay;
+  }
+
+  // The page of this one has crashed. Another one takes its place, unless that happens again and again.
+  lost(win, reason) {
+    if (win.isDestroyed()) return;
+    console.error('[MeowCursor] An overlay has crashed:', reason);
+    win.destroy();
+    this.onLost();
+    const now = Date.now();
+    this.crashes = [...this.crashes.filter((t) => now - t < 600000), now];
+    if (this.crashes.length <= 5) setTimeout(() => this.over || this.build(), 1000);
   }
 
   alive() {
@@ -134,6 +147,7 @@ class Overlays {
   }
 
   destroy() {
+    this.over = true;
     for (const o of this.alive()) o.win.destroy();
     this.all = [];
   }

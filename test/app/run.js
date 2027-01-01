@@ -109,7 +109,7 @@ app.on('web-contents-created', (_e, c) => {
     const m = a[0] && a[0].message !== undefined ? a[0] : { level: a[1], message: a[2], lineNumber: a[3], sourceId: a[4] };
     if (m.level === 'error' || m.level === 3) problems.push(`${path.basename(c.getURL().split('?')[0])}: ${m.message} (${path.basename(m.sourceId || '')}:${m.lineNumber})`);
   });
-  c.on('render-process-gone', (_x, d) => problems.push('a page has crashed: ' + d.reason));
+  c.on('render-process-gone', (_x, d) => c.dies || problems.push('a page has crashed: ' + d.reason));
 });
 
 app.whenReady().then(async () => {
@@ -156,6 +156,14 @@ app.whenReady().then(async () => {
         this.up(button);
       },
       wheel: (amount) => fakes.mouse.say(`W ${amount} ${api.mouse.x} ${api.mouse.y}`)
+    },
+    // The page of the overlay dies, and there is another one.
+    async crash() {
+      const old = shown();
+      old.webContents.dies = true;
+      old.webContents.forcefullyCrashRenderer();
+      await until(() => shown() && shown() !== old, 15, 'another overlay');
+      if (!scene.unwatched) await api.in(`(${watchLayers})()`);
     },
     // Tells the app about the desktop. place = [x, y, width, height]
     desk(screens, windows) {

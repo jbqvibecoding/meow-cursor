@@ -61,7 +61,8 @@ let topmostInterval = null;
 
 // For a while. Neither is remembered: after a start everything is as the settings say.
 let hidden = false; // nothing of ours is to be seen
-let quietUntil = 0, quietTimer = null; // until then nobody makes a sound
+const dark = new Set(); // why nobody is looking: the screen is locked, the computer sleeps
+let quietUntil = 0; // until then nobody makes a sound
 
 function getSettingsPath() {
   return path.join(app.getPath('userData'), 'settings.json');
@@ -102,10 +103,11 @@ const overlays = new Overlays({
   onShown: (overlay) => {
     // What it has missed while it was loading.
     if (mouse.at) overlay.win.webContents.send('hook:event', { type: 'move', x: mouse.at.x, y: mouse.at.y });
-    for (const [type, on] of [['hidden', hidden], ['quiet', !!quietUntil]]) overlay.win.webContents.send('hook:event', { type, on });
+    for (const [type, on] of [['hidden', hidden], ['quiet', !!quietUntil], ['dark', dark.size > 0]]) overlay.win.webContents.send('hook:event', { type, on });
     tellFull(overlay);
     tellHelper();
-  }
+  },
+  onLost: () => settleArrow(true)
 });
 
 const isFull = (overlay) => !!desk && desk.isFull(overlay.display.bounds);
@@ -163,9 +165,7 @@ function hideAll(on) {
   updateTrayMenu();
 }
 function beQuiet(minutes) {
-  clearTimeout(quietTimer);
   quietUntil = minutes ? Date.now() + minutes * 60000 : 0;
-  if (minutes) quietTimer = setTimeout(() => beQuiet(0), minutes * 60000);
   overlays.send('hook:event', { type: 'quiet', on: !!minutes });
   updateTrayMenu();
 }
@@ -212,6 +212,7 @@ function createSettingsWindow(view) {
     app.dock.show().catch(() => {});
   }
   if (settingsWindow) {
+    if (settingsWindow.isMinimized()) settingsWindow.restore();
     settingsWindow.show();
     settingsWindow.focus();
     if (view) settingsWindow.webContents.send('settings:view', view);
@@ -335,10 +336,7 @@ function updateTrayMenu() {
 function createTray() {
   tray = new Tray(buildTrayIcon(!settings.enabled));
   if (!IS_MAC) {
-    tray.on('click', () => {
-      if (settingsWindow) settingsWindow.focus();
-      else createSettingsWindow();
-    });
+    tray.on('click', () => createSettingsWindow());
   }
   updateTrayMenu();
 }
@@ -484,9 +482,16 @@ app.whenReady().then(() => {
   screen.on('display-removed', rebuildOverlays);
   screen.on('display-metrics-changed', rebuildOverlays);
 
-  // Nobody looks at a locked screen.
-  for (const [what, on] of [['lock-screen', true], ['suspend', true], ['unlock-screen', false], ['resume', false]]) powerMonitor.on(what, () => overlays.send('hook:event', { type: 'dark', on }));
+  // (A computer that wakes up may still be locked.)
+  for (const [what, why, on] of [['lock-screen', 'locked', true], ['unlock-screen', 'locked', false], ['suspend', 'asleep', true], ['resume', 'asleep', false]]) {
+    powerMonitor.on(what, () => {
+      if (on) dark.add(why);
+      else dark.delete(why);
+      overlays.send('hook:event', { type: 'dark', on: dark.size > 0 });
+    });
+  }
   setInterval(() => {
+    if (quietUntil && Date.now() >= quietUntil) beQuiet(0);
     reminders.pass(20);
     greet();
   }, 20000);
@@ -510,7 +515,7 @@ app.on('window-all-closed', (e) => {
 
 process.on('SIGINT', () => quitCleanly());
 process.on('SIGTERM', () => quitCleanly());
+// A mistake somewhere does not end everything. (EPIPE: whoever has started us no longer reads what we write.)
 process.on('uncaughtException', (err) => {
-  console.error('[MeowCursor] Uncaught exception:', err);
-  stopHelpers();
+  if (err.code !== 'EPIPE') console.error('[MeowCursor] Uncaught exception:', err);
 });

@@ -49,8 +49,17 @@ class DockPets {
     const main = all.find((o) => o.isPrimary) || all[0];
     return main && bar(main) ? main : all.find(bar) || main;
   }
+  // One has been sent away: those after it have moved up in the settings.
+  renumber() {
+    const ids = this.settings().dock.pets.map((p) => p.id), before = this.ids || ids;
+    this.ids = ids;
+    if (ids.length !== before.length - 1) return;
+    const gap = before.findIndex((id, i) => id !== ids[i]);
+    this.away = new Map([...this.away].filter(([i]) => i !== gap).map(([i, id]) => [i > gap ? i - 1 : i, id]));
+  }
   // Everybody knows who lives on its screen.
   settle() {
+    this.renumber();
     const home = this.home(), all = this.overlays.alive(), { enabled, touch, eats } = this.settings().dock;
     if (enabled && (touch || eats)) this.grip.prepare();
     else this.grip.close();

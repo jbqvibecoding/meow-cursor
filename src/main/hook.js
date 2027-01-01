@@ -140,6 +140,7 @@ class Mouse extends EventEmitter {
       console.warn('[MeowCursor] No native helper, asking Electron for the pointer instead:', why);
       this.poll(true);
     });
+    helper.on('gone', () => this.poll(true)); // until it is back
   }
 
   // Without a helper (Wayland, a build without it) only the place of the pointer is known, no clicks.

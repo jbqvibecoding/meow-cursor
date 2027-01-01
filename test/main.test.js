@@ -63,6 +63,19 @@ test('without a helper the pointer is asked for', async () => {
   mouse.stop();
 });
 
+test('until a helper that has ended is back the pointer is asked for', async () => {
+  const helper = new Told(), at = { x: 1, y: 1 }, heard = [];
+  const mouse = new Mouse(helper, { toDip: same, pointer: () => at });
+  mouse.on('event', (e) => heard.push(e.x));
+  helper.say('M 5 5');
+  helper.emit('gone', 1);
+  await wait(50);
+  helper.say('READY', 'M 7 7');
+  await wait(50);
+  assert.deepEqual(heard, [5, 1, 7], 'and not any more as soon as it speaks');
+  mouse.stop();
+});
+
 test('what the helper says about the desktop is kept in the coordinates of the app', () => {
   const helper = new Told(), kinds = [];
   const desk = new Desk(helper, { toDip: (r) => ({ x: r.x / 2, y: r.y / 2, width: r.width / 2, height: r.height / 2 }) });
@@ -106,7 +119,7 @@ test('each pet of the Dock lives on one screen, and the helper watches the windo
     const o = { said: [], isPrimary: id === 1, display: { id, bounds: { x, y: 0, width: 1000, height: 800 } }, win: { webContents: { send: (_channel, ev) => o.said.push(ev) } } };
     return o;
   };
-  const one = overlay(1, 0), two = overlay(2, 1000), sent = [], grips = [], settings = complete({ dock: { pets: [1, 2, 3].map(() => ({ id: 'tabby' })) } });
+  const one = overlay(1, 0), two = overlay(2, 1000), sent = [], grips = [], settings = complete({ dock: { pets: ['tabby', 'corgi', 'fox'].map((id) => ({ id })) } });
   const desk = Object.assign(new EventEmitter(), {
     helper: { send: (line) => sent.push(line) },
     screens: [screenOf(0, true), screenOf(1000, false)],
@@ -132,6 +145,12 @@ test('each pet of the Dock lives on one screen, and the helper watches the windo
   pets.told(one, 'handover', { index: 1, x: 1001, y: 300, energy: 0.5 });
   assert.deepEqual([who(one), who(two)], [[0, 2], [1]], 'one was carried over');
   assert.equal(two.said.find((e) => e.kind === 'arrive').index, 1);
+  const [first] = settings.dock.pets.splice(0, 1);
+  pets.settle();
+  assert.deepEqual([who(one), who(two)], [[1], [0]], 'it stays there when one before it is sent away');
+  settings.dock.pets.splice(1, 0, first);
+  pets.settle();
+  assert.deepEqual([who(one), who(two)], [[1, 2], [0]]);
 
   pets.told(one, 'track', [7, 9]);
   pets.told(two, 'track', [9, 12]);
