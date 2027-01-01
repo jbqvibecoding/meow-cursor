@@ -155,9 +155,9 @@ test('a file that is dragged onto one is caught, if they eat files', async () =>
       if (eats) {
         w.event({ type: 'up', button: 0, x: cat.x, y: cat.y - cat.tall * 0.5 });
         w.hear({ kind: 'grip', type: 'fed' });
-        assert.equal(cat.mind.doing, 'feast');
         const files = w.part('Files');
         w.run(0.5);
+        assert.equal(cat.mind.doing, 'feast');
         assert.ok(files.paper && files.paper.left < 0.9 && files.bounds());
         w.run(4, () => sound(w));
         assert.ok(!files.paper && cat.mind.doing !== 'feast');
@@ -169,10 +169,50 @@ test('a file that is dragged onto one is caught, if they eat files', async () =>
         assert.ok(!files.paper && w.effects.all.some((e) => e.kind === 'ask'), 'it spits it out');
         w.run(4);
         assert.ok(!cat.swayTo && !cat.nod);
+        // The system says so only after the meal
+        w.hear({ kind: 'grip', type: 'fed' });
+        w.until(() => files.eater === cat && !files.busy && !files.next, 6, 'the meal is over');
+        w.hear({ kind: 'grip', type: 'refused' });
+        w.run(0.2);
+        assert.ok(files.busy && !files.paper && w.effects.all.some((e) => e.kind === 'ask'), 'it still says so');
       }
       w.free();
     }
   }
+});
+
+test('somebody always eats it: whoever is in front, in the air, behind a ball, or only near by', async () => {
+  const feed = (w, x, y) => {
+    w.pointerTo(x, y);
+    w.hear({ kind: 'grip', type: 'fed' });
+    w.until(() => w.part('Files').paper, 4, 'somebody eats it');
+    return w.part('Files').paper.who;
+  };
+  const w = await world(['puwpet:orange', 'puwpet:husky'], { dock: { ...alone, eats: true, toys: { ball: 'yarn' } } }), [cat, husky] = w.residents;
+  w.run(5);
+  for (const r of w.residents) r.mind.begin(r.mind.wait(1e9), 'rest');
+  const middle = (r) => [r.x, r.y - r.tall / 2];
+  husky.x = cat.x + 4;
+  assert.equal(feed(w, ...middle(cat)), husky, 'the one in front');
+  w.run(4);
+  husky.x = cat.x + 300;
+  const { ball } = w.part('Toys');
+  Object.assign(ball, { x: cat.x, y: cat.y - 4, vx: 0, vy: 0 });
+  assert.equal(w.under(cat.x, cat.y - 8), ball);
+  assert.equal(feed(w, cat.x, cat.y - 8), cat, 'not the ball');
+  w.run(4);
+  husky.mind.begin(husky.mind.wait(1e9), 'rest');
+  husky.drop();
+  husky.y -= 120;
+  assert.equal(husky.mode, 'air');
+  assert.equal(feed(w, ...middle(husky)), husky, 'when it has landed');
+  w.run(4);
+  assert.equal(feed(w, husky.x + 90, husky.y - 160), husky, 'the nearest');
+  w.settle({ pets: [] });
+  w.hear({ kind: 'grip', type: 'fed' });
+  w.run(1);
+  assert.equal(w.part('Files').next, '');
+  w.free();
 });
 
 test('the menus say and do what the settings are', () => {

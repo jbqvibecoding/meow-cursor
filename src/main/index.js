@@ -504,7 +504,7 @@ app.on('activate', () => {
 
 app.whenReady().then(() => {
   loadSettings();
-  session.defaultSession.setSpellCheckerEnabled(false); // it would fetch a dictionary from the internet
+  session.defaultSession.setSpellCheckerLanguages([]); // or it fetches a dictionary from the internet as soon as it has started
 
   const initWindows = () => {
     overlays.build();

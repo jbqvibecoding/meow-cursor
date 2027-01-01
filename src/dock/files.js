@@ -4,19 +4,47 @@
   class Files {
     constructor(world) {
       this.world = world;
+      this.eater = null; // who got the last one
+      this.next = ''; // what it does about it as soon as it stands on something: 'eat', 'shake' its head
+      this.busy = false;
       this.paper = null; // { who, left } while one is being eaten
       this.refused = false;
     }
     hear(ev) {
       if (ev.kind !== 'grip') return;
-      if (ev.type === 'refused') this.refused = true;
-      if (ev.type !== 'fed') return;
-      const w = this.world, p = w.pointer, who = [w.over, w.under(p.x, p.y)].find((r) => r && r.mind);
-      this.refused = false;
-      if (who && who.pet && who.mode === 'floor') who.mind.begin(this.feast(who.mind), 'feast');
+      if (ev.type === 'fed') Object.assign(this, { eater: this.guest(), next: 'eat', refused: false });
+      if (ev.type === 'refused') {
+        this.refused = true;
+        if (!this.busy && !this.next) this.next = 'shake'; // the system took longer than the meal
+      }
     }
-    *feast(mind) {
-      const b = mind.body, paper = { who: b, left: 1 }, { scale } = this.world, files = this;
+    // The one in front where the file was dropped. Should all have run away meanwhile, the nearest: somebody has to show that
+    // the file is gone.
+    guest() {
+      const w = this.world, p = w.pointer, far = (r) => Math.hypot(r.x - p.x, r.y - r.tall / 2 - p.y);
+      const all = w.residents.filter((r) => r.pet && !r.covered && !r.held);
+      return all.filter((r) => r.under(p.x, p.y, 2)).pop() || all.sort((a, b) => far(a) - far(b))[0];
+    }
+    step() {
+      const { eater, next, world } = this;
+      if (!next || (world.residents.includes(eater) && eater.mode !== 'floor')) return;
+      this.next = '';
+      if (world.residents.includes(eater)) eater.mind.begin(this.feast(eater.mind, next === 'eat'), 'feast');
+    }
+    *feast(mind, hungry) {
+      const b = mind.body;
+      this.busy = true;
+      try {
+        if (b.asleep) yield* mind.wakeUp();
+        b.touched();
+        if (hungry) yield* this.eat(mind);
+        if (this.refused) yield* this.shake(mind);
+      } finally {
+        this.busy = false;
+      }
+    }
+    *eat(mind) {
+      const b = mind.body, paper = { who: b, left: 1 }, files = this;
       const at = {
         crumbs: '#a9b9d6',
         get x() {
@@ -26,8 +54,6 @@
           return files.place(paper).y;
         }
       };
-      if (b.asleep) yield* mind.wakeUp();
-      b.touched();
       this.paper = paper;
       try {
         yield* this.world.part('Toys').eat(mind, 1.7, (k) => {
@@ -37,21 +63,26 @@
       } finally {
         this.paper = null;
       }
-      if (this.refused) {
-        // It does not go down: the file stays where it was.
-        mind.sign('ask');
-        for (let i = 0; i < 5; i++) {
-          b.swayTo = (i % 2 ? 5 : -5) * scale;
-          yield* mind.wait(0.13);
-        }
-        b.swayTo = 0;
-        return yield* mind.wait(1);
-      }
+      if (this.refused) return;
       b.touched();
       b.squashV += 3;
       b.says('click');
       mind.heart();
       yield* mind.wait(1.2);
+    }
+    // It does not go down: the file stays where it was.
+    *shake(mind) {
+      const b = mind.body;
+      mind.sign('ask');
+      try {
+        for (let i = 0; i < 5; i++) {
+          b.swayTo = (i % 2 ? 5 : -5) * this.world.scale;
+          yield* mind.wait(0.13);
+        }
+      } finally {
+        b.swayTo = 0;
+      }
+      yield* mind.wait(1);
     }
     // Before its mouth.
     place(paper) {

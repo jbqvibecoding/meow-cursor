@@ -94,7 +94,7 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings,
   dbg.attach('1.3');
   for (const type of ['dragEnter', 'dragOver', 'drop']) await dbg.sendCommand('Input.dispatchDragEvent', { type, x: 25, y: 25, data });
   mouse.up();
-  await until(async () => (await cat()).doing === 'feast', 3, 'the cat to eat the file');
+  await until(async () => (await pets()).some((p) => p.doing === 'feast'), 4, 'somebody to eat the file'); // whoever is in front
   await until(() => toys("(() => { const { paper } = overlay.dock.part('Files'); return paper && paper.left < 0.7; })()"), 5, 'half of it to be gone');
   await shot('file', low);
   await until(() => !fs.existsSync(file), 5, 'the file to be gone');

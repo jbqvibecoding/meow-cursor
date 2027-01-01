@@ -25,6 +25,10 @@ app.setPath('userData', home);
 const { dock, ...others } = scene.settings || {};
 fs.writeFileSync(path.join(home, 'settings.json'), JSON.stringify({ showInScreenshots: true, sounds: false, ...others, dock: { season: false, ...dock } }));
 
+// The app says that it never goes online. This is everything Chromium asks for, also of its own accord.
+const asked = path.join(home, 'net.json');
+app.commandLine.appendSwitch('log-net-log', asked);
+
 const fakes = {};
 if (!real) {
   class FakeHelper extends EventEmitter {
@@ -58,6 +62,8 @@ require('../../src/main/index.js');
 const wait = (seconds) => new Promise((r) => setTimeout(r, seconds * 1000));
 const problems = [];
 const finish = () => {
+  const online = fs.existsSync(asked) ? fs.readFileSync(asked, 'utf8').match(/"url":"(http|ws)s?:[^"]*/g) || [] : [];
+  problems.push(...online.map((u) => `it has gone online${u.slice(5)}`));
   console.log(problems.length ? 'FAILED\n' + [...new Set(problems)].join('\n') : 'OK');
   process.stdout.write('', () => app.exit(problems.length ? 1 : 0)); // not before everything is written
 };
