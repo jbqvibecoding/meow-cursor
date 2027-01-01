@@ -1,0 +1,20 @@
+# An experiment: how long the plush pets' shader takes to compile on Windows. Runs for "[lab]" in the commit message.
+name: Lab
+on:
+  push:
+    branches: ['**']
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: contains(github.event.head_commit.message, '[lab]')
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: HLSL=1 npx electron test/lab/run.js parts
+      - run: for s in 0 0 3 8; do npx electron test/lab/run.js cache lab-profile $s; done; ls -laR lab-profile/GPUCache | head -40
