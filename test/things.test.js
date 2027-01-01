@@ -399,7 +399,7 @@ test('whoever takes the bed away throws out who is in it', async () => {
 });
 
 test('times of the day go over midnight too', async () => {
-  const { within, minutes } = (await world([]), globalThis.DockHome), at = (h, m = 0) => new Date(2026, 0, 1, h, m);
+  const { within, minutes } = (await world([]), globalThis.Almanac), at = (h, m = 0) => new Date(2026, 0, 1, h, m);
   assert.deepEqual([minutes('22:30'), minutes('7:05'), minutes('x'), minutes(null)], [1350, 425, null, null]);
   assert.deepEqual([22, 23, 0, 6, 7, 12].map((h) => within('22:30', '07:00', at(h))), [false, true, true, true, false, false]);
   assert.deepEqual([12, 13, 14, 15].map((h) => within('13:00', '14:30', at(h))), [false, true, true, false]);
@@ -425,6 +425,231 @@ test('they listen when music plays, not to a ping and not to themselves', async 
   assert.deepEqual(await listening([[0.5, 10]]), [2, true], 'music');
   assert.deepEqual(await listening([[0.5, 5], [0, 2], [0.3, 5]]), [2, 2, 2, true], 'the next song');
   assert.deepEqual(await listening([[0.5, 5], [0, 7]]), [2, 0, false], 'silence');
+});
+
+test('a ping out of the silence makes one of them look up', async () => {
+  const w = await world(['puwpet:orange', 'dotkin:fox'], { dock: { friends: false } }), pricks = () => w.residents.filter((r) => r.mind.doing === 'prick').length;
+  w.run(4);
+  const ping = (silence) => {
+    let most = 0;
+    for (const r of w.residents) r.mind.begin(r.mind.rest(1e9), 'rest');
+    w.run(silence);
+    w.hear({ kind: 'sound', level: 0.4 });
+    w.run(1, () => {
+      sound(w);
+      most = Math.max(most, pricks());
+    });
+    w.hear({ kind: 'sound', level: 0 });
+    w.run(5);
+    return most;
+  };
+  const often = Array.from({ length: 12 }, () => ping(60));
+  assert.ok(often.every((n) => n < 2) && often.filter(Boolean).length > 4, `looked up: ${often.join('')}`);
+  assert.equal(Math.max(...Array.from({ length: 6 }, () => ping(8))), 0, 'one that goes on and on is soon ignored');
+  w.settle({ music: false });
+  assert.equal(Math.max(...Array.from({ length: 6 }, () => ping(60))), 0);
+  w.free();
+});
+
+test('the red dot lies on the floor below the pointer, and nobody gets it', async () => {
+  const w = await world(['puwpet:orange', 'corgi'], { dock: alone }), toys = w.part('Toys');
+  w.run(4);
+  w.residents.forEach((r, i) => w.put(r, 500 + 200 * i));
+  w.pointerTo(700, 300);
+  w.hear({ kind: 'play', what: 'dot' });
+  const { wand: dot } = toys, near = new Set(), seen = new Set();
+  w.run(40, (t) => {
+    w.pointerTo(700 + 240 * Math.sin(t * 0.7), 300 + 100 * Math.sin(t));
+    sound(w);
+    assert.ok(Math.abs(dot.y - w.floors[0].y) < 1 && Math.abs(dot.x - w.pointer.x) < 60, `it lies at ${dot.x}, ${dot.y}`);
+    for (const r of w.residents) {
+      seen.add(r.mind.doing);
+      if (r.mind.doing === 'dot' && Math.abs(r.x - dot.x) < 50) near.add(r.spec.id);
+    }
+  });
+  assert.deepEqual([...near].sort(), ['corgi', 'puwpet:orange'], `they run after it: ${[...seen]}`);
+  // Over the Dock itself it lies on its edge; beside it on the ground.
+  w.pointerTo(700, 860);
+  w.run(0.5);
+  assert.equal(dot.y, 834);
+  w.pointerTo(100, 860);
+  w.run(0.5);
+  assert.equal(dot.y, H);
+  // The feather takes its place, and the feather again puts it away.
+  w.hear({ kind: 'play', what: 'wand' });
+  assert.ok(dot.prey.gone && toys.wand.name === 'wand');
+  w.hear({ kind: 'play', what: 'wand' });
+  assert.equal(toys.wand, null);
+  w.hear({ kind: 'play', what: 'dot' });
+  w.run(1);
+  w.event({ type: 'down', button: 0, x: 700, y: 300 });
+  assert.equal(toys.wand, null, 'a click puts it away');
+  w.free();
+});
+
+test('the clockwork mouse runs until it has run down, and somebody can wind it up again', async () => {
+  for (const seed of [3, 4, 5]) {
+    const w = await world(['puwpet:orange', 'puwpet:husky'], { dock: alone, seed }), toys = w.part('Toys'), f = w.floors[0];
+    w.run(4);
+    w.hear({ kind: 'play', what: 'mouse' });
+    const { mouse } = toys;
+    let hits = 0, hunts = false, far = 0, x = mouse.x;
+    const { caught } = mouse.prey;
+    mouse.prey.caught = (b) => {
+      const got = caught(b);
+      hits += got ? 1 : 0;
+      return got;
+    };
+    const run = (seconds) => w.run(seconds, () => {
+      sound(w);
+      far += Math.abs(mouse.x - x);
+      x = mouse.x;
+      hunts = hunts || w.residents.some((r) => r.mind.doing === 'mouse');
+      assert.ok(Number.isFinite(mouse.x + mouse.y) && mouse.y <= f.y + 0.01 && mouse.x > f.x0 && mouse.x < f.x1, `it is at ${mouse.x}, ${mouse.y}`);
+    });
+    run(20);
+    assert.ok(mouse.spring > 0 && hunts && hits > 0 && hits < 9, `they caught it ${hits} times`);
+    for (let i = 0; i < 30 && !mouse.rests; i++) run(1);
+    assert.ok(mouse.rests && !toys.lures.length, 'it has run down');
+    assert.ok(far > 1200, `it has run ${Math.round(far)} pixels`);
+    assert.ok(w.under(mouse.x, mouse.y - 8) === mouse);
+    mouse.poke();
+    far = 0;
+    run(6);
+    assert.ok(mouse.spring > 0.5 && far > 300, 'a click winds it up');
+    // It can be carried about, and runs on where it is put down.
+    mouse.grab(w.pointer);
+    w.run(1, (t) => w.pointerTo(600 + 200 * t, 500));
+    assert.ok(Math.abs(mouse.x - w.pointer.x) < 20 && Math.abs(mouse.y - 500) < 20);
+    mouse.release();
+    run(3);
+    assert.equal(mouse.floor, w.floors[0]);
+    w.run(70);
+    assert.equal(toys.mouse, null, 'in the end it is put away');
+    w.free();
+  }
+});
+
+test('catnip drives cats mad, and nobody else', async () => {
+  const w = await world(['puwpet:orange', 'corgi', 'dotkin:miko'], { dock: alone }), toys = w.part('Toys'), [cat, dog] = w.residents;
+  w.run(4);
+  const visit = (r) => {
+    const did = new Set(), { wheel } = r.pet;
+    let rolled = 0, fast = 0;
+    r.pet.wheel = (a) => {
+      rolled++;
+      wheel.call(r.pet, a);
+    };
+    w.hear({ kind: 'play', what: 'herb', index: r.index });
+    const t = toys.treats[toys.treats.length - 1];
+    assert.ok(t.herb && r.mind.doing === 'snack');
+    for (const o of w.residents) if (o !== r) o.mind.begin(o.mind.wait(1e9), 'attend');
+    w.until(() => r.mind.doing !== 'snack', 40, 'it has had enough');
+    r.pet.wheel = wheel;
+    did.add(rolled);
+    fast = r.mind.energy;
+    w.run(1, () => sound(w));
+    assert.ok(Number.isFinite(fast) && !r.swayTo && !r.nod);
+    return [rolled > 0, t.left < 1, t.eater];
+  };
+  assert.deepEqual(visit(cat), [true, true, null], 'it rolls in it');
+  assert.deepEqual(visit(dog), [false, false, null], 'a dog only smells it');
+  const t = toys.treats[1];
+  assert.ok(!toys.whims(dog.mind).some(([name]) => name === 'snack') || toys.treats.some((o) => o !== t), 'and does not come back');
+  w.run(100);
+  assert.equal(toys.treats.length, 0, 'it dries up');
+  w.free();
+});
+
+test('a butterfly looks around, sits down on a head and flies on', async () => {
+  let sat = 0, caught = 0;
+  for (let seed = 1; seed < 7; seed++) {
+    const w = await world(['puwpet:orange', 'dotkin:miko', 'duck'], { dock: alone, seed }), toys = w.part('Toys'), f = w.floors[0];
+    w.run(4);
+    w.hear({ kind: 'play', what: 'butterfly' });
+    const { fly } = toys;
+    w.hear({ kind: 'play', what: 'butterfly' });
+    assert.equal(toys.fly, fly, 'one is enough');
+    let was = null;
+    w.run(85, () => {
+      sound(w);
+      if (toys.fly !== fly) return;
+      assert.ok(Number.isFinite(fly.x + fly.y + fly.alpha) && fly.x > 0 && fly.x < W && fly.y < f.y + 5, `it is at ${fly.x}, ${fly.y}`);
+      if (fly.seat && fly.seat !== was) sat++;
+      if (fly.seat) assert.ok(Math.hypot(fly.x - fly.seat.headAt().x, fly.y - fly.seat.headAt().y) < 40, 'it sits on its head');
+      was = fly.seat;
+    });
+    caught += fly.hits;
+    assert.equal(toys.fly, null, 'it is gone');
+    assert.ok(w.residents.every((r) => !r.nod && Number.isFinite(r.squash)));
+    w.free();
+  }
+  assert.ok(sat > 3 && caught > 3, `it sat down ${sat} times and was caught ${caught} times`);
+});
+
+test('a butterfly comes by itself on a fine day only', async () => {
+  const comes = async (month, hour, more = {}, quiet = false) => {
+    const w = await world(['puwpet:orange'], { dock: { ...alone, ...more } });
+    w.now = () => new Date(2026, month, 10, hour);
+    w.part('Season').look = 0;
+    if (quiet) w.event({ type: 'quiet', on: true });
+    let n = 0, was = null;
+    w.run(4000, (t) => {
+      w.pointerTo(300 + 50 * Math.sin(t), 300);
+      const { fly } = w.part('Toys');
+      if (fly && fly !== was) n++;
+      was = fly;
+    }, 1 / 20);
+    w.free();
+    return n;
+  };
+  const n = await comes(5, 12, { season: true });
+  assert.ok(n >= 2 && n < 9, `${n} in an hour`);
+  assert.equal(await comes(0, 12, { season: true }), 0, 'not in winter');
+  assert.equal(await comes(5, 23, { season: true }), 0, 'not at night');
+  assert.equal(await comes(5, 12, { season: false }), 0, 'not when one does not want it');
+  assert.equal(await comes(5, 12, { season: true }, true), 0, 'not in a quiet hour');
+});
+
+test('called together they all come, and whatever they do comes to an end', async () => {
+  const ids = ['puwpet:orange', 'dotkin:fox', 'corgi', 'schnauzer:schnauzer', 'duck'];
+  for (const name of ['wave', 'sing', 'parade', 'brawl']) {
+    for (const disturbed of [false, true]) {
+      const w = await world(ids, { dock: alone }), social = w.part('Social'), does = () => w.residents.filter((r) => r.mind.doing === 'party' && r.mind.plan).length;
+      w.hear({ kind: 'windows', windows: [win(4, 420, 640, 500, 170)] });
+      w.run(5);
+      const [cat, fox, , dog] = w.residents;
+      dog.mind.begin(dog.mind.nap(1e4), 'nap');
+      fox.jump(0, 0);
+      Object.assign(fox, { x: 600, y: 600 });
+      w.until(() => fox.mode === 'floor' && fox.floor.win === 4 && dog.asleep, 12, 'one sleeps, and one is on a window');
+      const m = social.party(name);
+      assert.equal(does(), 5);
+      w.until(() => m.start, 11, 'they are all there');
+      const stand = [...w.residents].sort((a, b) => a.x - b.x);
+      assert.ok(stand.slice(1).every((r, i) => r.x - stand[i].x > 20), 'side by side');
+      w.run(0.8);
+      if (disturbed) {
+        cat.grab(w.pointer);
+        w.run(0.5);
+        cat.release();
+      }
+      w.until(() => !does(), 45, 'it is over');
+      w.run(1, () => sound(w));
+      assert.ok(w.residents.every((r) => r.floor || r.mode === 'air'));
+      w.free();
+    }
+  }
+  const w = await world(['duck'], { dock: alone });
+  w.run(4);
+  w.hear({ kind: 'play', what: 'party' });
+  let asks = false;
+  w.run(3, () => {
+    sound(w);
+    asks = asks || w.effects.all.some((e) => e.kind === 'ask');
+  });
+  assert.ok(asks, 'where are they all?');
+  w.free();
 });
 
 test('when the pets go, their things go too', async () => {

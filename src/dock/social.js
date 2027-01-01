@@ -1,7 +1,8 @@
 // What the pets do with each other: say hello nose to nose, wash each other, play catch, quarrel, go for a walk, and sleep
 // side by side. Two of them play a little scene then: each has a script of its own, and both know of a third thing, `m`:
-// m.here = the one that comes has arrived, m.off = one of them has been called away.
+// m.here = the one that comes has arrived, m.off = one of them has been called away. Called together they all do something.
 (function (globalScope) {
+  const { clamp } = globalScope.Pets;
   // So far apart their noses touch.
   const close = (a, b) => a.reach + b.reach;
   const toward = (a, b) => Math.sign(b.x - a.x) || a.facing;
@@ -210,11 +211,136 @@
     yield* mind.wait(mind.between(1, 2));
   }
 
+  // All of them, side by side. What they know of each other: m.line = who stands where, from left to right; m.at = their
+  // places; m.mid = the middle of it; m.start = when it begins; m.pace = how fast the slowest of them walks.
+  const PARTIES = {
+    // One after the other leaps up, there and back again.
+    *wave(mind, m, i) {
+      const b = mind.body, w = mind.world, n = m.line.length, round = 0.17 * n + 0.7;
+      for (let k = 0; k < 4; k++) {
+        yield* mind.until(() => w.time >= m.start + k * round + 0.17 * (k % 2 ? n - 1 - i : i), 6);
+        b.touched();
+        if (k < 2) b.says('click');
+        b.leap(b.x, b.floor.y, 30 * w.scale);
+        yield* mind.until(() => b.mode === 'floor', 2);
+      }
+    },
+    // They sing, and each of them has its turn.
+    *sing(mind, m, i) {
+      const b = mind.body, w = mind.world, s = w.scale;
+      for (let beat = 0, was = -1; beat < 16; yield) {
+        beat = Math.max(0, w.time - m.start) * 1.9;
+        b.swayTo = 5 * s * Math.sin(beat * Math.PI * 0.5);
+        if (Math.floor(beat) === was) continue;
+        was = Math.floor(beat);
+        b.squashV += 0.7;
+        if (was % m.line.length !== i) continue;
+        const h = b.headAt();
+        b.touched();
+        b.says('click');
+        b.squashV += 1.8;
+        for (const side of [-1, 1]) w.effects.add('note', h.x + side * h.r, h.y - h.r, { side, size: s });
+      }
+      b.swayTo = 0;
+    },
+    // All in a row to one end of the Dock and back.
+    *parade(mind, m, i) {
+      const b = mind.body, w = mind.world, f = b.floor, n = m.line.length, last = m.line[n - 1];
+      const right = f.x1 - m.at[n - 1] - last.half, left = m.at[0] - m.line[0].half - f.x0, far = Math.min(360 * w.scale, Math.max(left, right)) * (right >= left ? 1 : -1);
+      for (const [to, way, k] of [[m.at[i] + far, Math.sign(far), 0], [m.at[i], -Math.sign(far), 1]]) {
+        // Whoever is in front goes first.
+        yield* mind.until(() => w.time >= m.start + k * (Math.abs(far) / m.pace + 1.5 + 0.28 * n) + 0.28 * (way > 0 ? n - 1 - i : i), 12);
+        yield* mind.go(to, false, m.pace);
+      }
+      yield* mind.wait(0.4);
+    },
+    // A cloud of dust with everybody in it. Afterwards nobody knows what it was about.
+    *brawl(mind, m, i) {
+      const b = mind.body, w = mind.world, s = w.scale, roll = (a, c) => mind.between(a, c);
+      yield* mind.until(() => w.time >= m.start, 3);
+      yield* mind.go(m.mid + (i - (m.line.length - 1) / 2) * 16 * s, true);
+      const end = (m.end = m.end || w.time + 2.8);
+      for (let next = 0, k = i; w.time < end; yield) {
+        if ((next -= mind.dt) > 0) continue;
+        next = roll(0.09, 0.2);
+        b.pet.press(k % 2);
+        b.pet.release(++k % 2);
+        b.swayTo = (k % 2 ? 7 : -7) * s;
+        b.squashV += roll(-2, 3);
+        for (let j = 0; j < 3; j++) w.effects.add('puff', m.mid + roll(-58, 58) * s, b.y - roll(2, 58) * s, { size: roll(1.8, 3) * s, vx: roll(-40, 40), vy: roll(-34, 4), life: roll(0.4, 0.75) });
+        w.effects.add(mind.dice() < 0.5 ? 'star' : 'spark', m.mid + roll(-64, 64) * s, b.y - roll(20, 76) * s, { size: roll(0.8, 1.3) * s });
+      }
+      b.swayTo = 0;
+      b.pet.release(0);
+      b.pet.release(1);
+      b.leap(m.at[i], b.floor.y, roll(36, 62) * s);
+      yield* mind.until(() => b.mode === 'floor', 2);
+      yield* mind.wait(0.5);
+      mind.sign('ask');
+      yield* mind.wait(0.9);
+      b.squashV += 2.4; // it shakes itself
+    }
+  };
+
   class Social {
     constructor(world) {
       this.world = world;
       this.next = 5;
       this.met = new Map();
+      this.last = ''; // what they did when they were called together
+    }
+    hear(ev) {
+      if (ev.kind === 'play' && ev.what === 'party' && this.world.awake()) this.party();
+    }
+    // They all come running, and then something begins. One that is alone looks around for the others.
+    party(name) {
+      const w = this.world, f = w.floors[0], line = w.residents.filter((r) => r.pet && r.mode === 'floor' && !r.covered).sort((a, b) => a.x - b.x);
+      if (line.length < 2) return void (line.length && !line[0].inside && line[0].mind.begin(this.alone(line[0].mind), 'party'));
+      const gap = 14 * w.scale, wide = line.reduce((sum, r) => sum + 2 * r.half + gap, -gap), half = Math.min(wide, f.x1 - f.x0) / 2;
+      const mid = clamp(line.reduce((sum, r) => sum + r.x / line.length, 0), f.x0 + half, f.x1 - half), at = [];
+      line.reduce((x, r) => {
+        at.push(x + r.half);
+        return x + 2 * r.half + gap;
+      }, mid - wide / 2);
+      const names = Object.keys(PARTIES).filter((k) => k !== this.last);
+      const m = { line, at, mid, here: 0, start: 0, late: w.time + 9, pace: 1.15 * Math.min(...line.map((r) => r.pet.pace())), name: name || names[Math.floor(w.dice() * names.length) % names.length] };
+      this.last = m.name;
+      line.forEach((r, i) => r.mind.begin(this.join(r.mind, m, i), 'party'));
+      return m;
+    }
+    *alone(mind) {
+      if (mind.body.asleep) yield* mind.wakeUp();
+      for (let i = 0; i < 3; i++) {
+        yield* mind.face(-mind.body.facing);
+        if (i === 1) mind.sign('ask');
+        yield* mind.wait(0.7);
+      }
+    }
+    *join(mind, m, i) {
+      const b = mind.body, w = this.world, n = m.line.length;
+      let away = true;
+      const here = () => {
+        if (away) m.here++;
+        away = false;
+      };
+      try {
+        if (b.inside) yield* w.part('Home').getUp(mind);
+        else if (b.asleep) yield* mind.wakeUp();
+        mind.sign('bang');
+        for (let k = 0; k < 2 && b.mode === 'floor' && b.floor !== w.floors[0]; k++) yield* b.floor.kind === 'window' ? w.part('Windows').down(mind) : mind.goHome();
+        yield* mind.go(m.at[i], true);
+        yield* mind.face(Math.sign((n - 1) / 2 - i));
+        here();
+        yield* mind.until(() => m.here >= n || w.time > m.late, 12);
+        m.start = m.start || w.time + 0.5;
+        if (b.floor !== w.floors[0]) return;
+        yield* PARTIES[m.name](mind, m, i);
+        mind.heart();
+        yield* mind.wait(mind.between(0.6, 2));
+      } finally {
+        here(); // nobody waits for one that has been called away
+        if (b.pet) for (const button of [0, 1]) b.pet.release(button);
+      }
     }
     // How well two get on: it is always the same for the same two.
     like(a, b) {

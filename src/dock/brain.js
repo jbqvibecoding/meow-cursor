@@ -56,7 +56,10 @@
     begin(plan, name = '') {
       const old = this.plan;
       this.plan = null;
-      if (old) old.return(); // its `finally` puts everything back
+      if (old) {
+        old.return(); // its `finally` puts everything back...
+        this.body.nod = this.body.swayTo = 0; // ...and it stands straight
+      }
       this.plan = plan;
       this.doing = name;
     }
@@ -185,9 +188,9 @@
       }
       return false;
     }
-    // Walks (or runs) to x and comes to a stop there. True when it has arrived.
-    *go(x, fast = false) {
-      const b = this.body, p = b.pet, speed = fast ? p.dash() * 0.95 : p.pace();
+    // Walks (or runs, or goes as fast as it is told) to x and comes to a stop there. True when it has arrived.
+    *go(x, fast = false, speed = fast ? this.body.pet.dash() * 0.95 : this.body.pet.pace()) {
+      const b = this.body;
       const goal = b.lead(x, speed), far = Math.abs(goal - b.x);
       let still = 0;
       for (let t = 0; t < far / (speed * 0.55) + 2.5 && still < 0.12; t += this.dt) {
@@ -264,7 +267,7 @@
       const b = this.body;
       yield* this.until(() => b.pet.calm, 10);
       // It nods off: the head sinks and jerks up again.
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 2 && !b.pet.dozing(); i++) {
         yield* this.wait(0.7);
         for (let t = 0; t < 1.1; t += this.dt) {
           b.nod = Math.sin((Math.min(1, t / 0.9) * Math.PI) / 2) * 0.09;
@@ -350,11 +353,11 @@
         yield* this.wait(0.14);
       }
     }
-    // The pointer interests it, or whatever else `p` is. Near enough to the floor it is prey.
+    // The pointer interests it, or whatever else `p` is (see prey.js). Near enough to the floor it is prey.
     *watch(seconds, p = this.world.pointer) {
       const b = this.body, w = this.world;
       try {
-        for (let t = 0; t < seconds && b.mode === 'floor'; t += this.dt) {
+        for (let t = 0; t < seconds && b.mode === 'floor' && !p.gone; t += this.dt) {
           const dx = p.x - b.x, above = b.floor.y - p.y;
           if (Math.abs(dx) > 14 && Math.sign(dx) !== b.facing) yield* this.face(Math.sign(dx));
           b.swayTo = clamp(dx / 30, -1, 1) * 4 * w.scale;
@@ -368,9 +371,14 @@
         b.swayTo = 0;
       }
     }
-    // p = { x, y }, and caught() for somebody who wants to know that a paw has hit it
     *chase(p = this.world.pointer) {
-      const b = this.body, w = this.world, s = w.scale, got = () => p.caught && Math.hypot(b.headAt().x - p.x, b.headAt().y - p.y) < 34 * s && p.caught(b);
+      const b = this.body, w = this.world, s = w.scale;
+      // Something on the floor is caught with the paws, anything else with the head.
+      const got = () => {
+        if (!p.caught) return false;
+        const at = p.low ? { x: b.x + b.facing * b.reach * 0.6, y: b.y } : b.headAt();
+        return Math.hypot(at.x - p.x, at.y - p.y) < 34 * s && p.caught(b);
+      };
       // It crouches and wiggles first.
       for (let i = 0; i < 3; i++) {
         b.nod = 0.1;
@@ -380,10 +388,19 @@
       b.nod = b.swayTo = 0;
       const long = this.between(4, 9) * (this.lazy ? 0.5 : 1);
       for (let t = 0, next = 0; t < long && b.mode === 'floor'; t += this.dt) {
-        const dx = p.x - b.x, above = b.floor.y - p.y;
-        if (above > 260 * s || above < -60 || p.x < b.floor.x0 - 60 || p.x > b.floor.x1 + 60) break;
+        const dx = p.x - b.x, above = b.floor.y - p.y, far = Math.abs(dx);
+        if (p.gone || above > 260 * s || above < -60 || p.x < b.floor.x0 - 60 || p.x > b.floor.x1 + 60) break;
         next -= this.dt;
-        if (Math.abs(dx) > b.pet.reach() + 16 * s) b.lead(p.x - Math.sign(dx) * b.pet.reach() * 0.6, b.pet.dash());
+        if (p.low && next <= 0 && far > 48 * s && far < 150 * s && Math.sign(dx) === b.facing && this.dice() < 4 * this.dt) {
+          // A leap, and it lands on it with all its paws. Or not.
+          b.squashV += 2.5;
+          yield* this.wait(0.1);
+          if (b.mode !== 'floor') break;
+          b.leap(clamp(p.x, b.floor.x0 + b.half, b.floor.x1 - b.half), b.floor.y, 24 * s);
+          yield* this.until(() => b.mode === 'floor', 2);
+          if (got()) yield* this.pin();
+          next = this.between(0.4, 0.9);
+        } else if (far > b.pet.reach() + 16 * s) b.lead(p.x - Math.sign(dx) * b.pet.reach() * 0.6, b.pet.dash());
         else if (next <= 0) {
           next = this.between(0.5, 1);
           if (Math.sign(dx) && Math.sign(dx) !== b.facing) yield* this.face(Math.sign(dx));
@@ -396,12 +413,21 @@
             yield* this.until(() => b.mode === 'floor', 2);
           } else {
             yield* this.paw(this.dice() < 0.5 ? 0 : 1);
-            got();
+            const hit = got();
+            if (hit && p.low) yield* this.pin();
+            if (!hit && p.low && this.may('puzzled', 9)) this.sign('ask'); // wasn't it here?
           }
         }
         yield;
       }
       yield* this.wait(0.4);
+    }
+    // It has it below its paws, for a moment.
+    *pin() {
+      const b = this.body;
+      b.nod = 0.12;
+      yield* this.wait(this.between(0.5, 1));
+      b.nod = 0;
     }
     // Somebody scrolls: it comes running and goes round and round the pointer.
     *orbit(amount) {

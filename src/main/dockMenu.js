@@ -9,7 +9,7 @@ function thingsMenu(lend, index) {
   const there = (kind) => ({ label: say(kind)[0], type: 'checkbox', checked: toys[kind].on, click: () => set({ [kind]: { on: !toys[kind].on } }) });
   return [
     { label: say('treat'), click: () => lend.play('treat', index) },
-    { label: say('wand'), click: () => lend.play('wand', index) },
+    { label: say('herb'), click: () => lend.play('herb', index) },
     {
       label: say('feed'),
       click: () => {
@@ -17,6 +17,8 @@ function thingsMenu(lend, index) {
         lend.play('feed');
       }
     },
+    { label: say('play'), submenu: Object.entries(say('plays')).map(([what, label]) => ({ label, click: () => lend.play(what, index) })) },
+    { label: say('party'), enabled: s.dock.pets.length > 1, click: () => lend.play('party', index) },
     { type: 'separator' },
     { label: say('ball'), submenu: Object.entries(say('balls')).map(([kind, label]) => ({ label, type: 'radio', checked: toys.ball === kind, click: () => set({ ball: kind }) })) },
     there('bowl'),

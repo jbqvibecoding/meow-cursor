@@ -1,6 +1,7 @@
-// Things to play with: a ball that lies around and can be thrown, treats that fall from above, and a feather on a string.
+// Things to play with: a ball that lies around and can be thrown, treats and catnip that fall from above, a feather on a
+// string, and what moves by itself (prey.js).
 (function (globalScope) {
-  const { Pets, DeskModel, DockEffects } = globalScope;
+  const { Pets, DeskModel, DockEffects, DockPrey } = globalScope;
   const { clamp } = Pets;
   const GRAVITY = 1700;
 
@@ -361,11 +362,50 @@
     }
   }
 
+  // ---- catnip: three leaves, good for three of them
+  class Herb extends Treat {
+    constructor(world, x, y) {
+      super(world, x, y, null);
+      this.herb = true;
+      this.known = new Set(); // who has been at it
+    }
+    draw(ctx) {
+      const s = this.world.scale * (0.72 + 0.28 * this.left);
+      ctx.save();
+      ctx.globalAlpha *= Math.min(1, this.age * 6, (90 - this.age) / 2);
+      ctx.translate(this.x, this.y - 1);
+      ctx.rotate(this.tilt);
+      ctx.scale(s, s);
+      const leaf = (turn, long, colour) => {
+        ctx.save();
+        ctx.translate(0, -3);
+        ctx.rotate(turn);
+        DockEffects.outlined(ctx, colour, () => {
+          ctx.moveTo(0, 0);
+          ctx.bezierCurveTo(-8, -long * 0.25, -6.5, -long * 0.75, 0, -long);
+          ctx.bezierCurveTo(6.5, -long * 0.75, 8, -long * 0.25, 0, 0);
+        }, 2.8);
+        ctx.strokeStyle = 'rgba(255,255,255,.55)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(0, -2);
+        ctx.lineTo(0, -long * 0.8);
+        ctx.stroke();
+        ctx.restore();
+      };
+      const many = Math.ceil(this.left * 3 - 0.01);
+      if (many > 1) leaf(-0.95, 14, '#4fa05c');
+      if (many > 2) leaf(0.95, 14, '#4fa05c');
+      leaf(0, 18, '#6cc069');
+      ctx.restore();
+    }
+  }
+
   // ---- a feather on a string, at the end of a rod that the pointer holds
   class Wand {
     constructor(world) {
       const p = world.pointer, s = world.scale;
-      Object.assign(this, { world, age: 0, hitAt: -9 });
+      Object.assign(this, { name: 'wand', world, age: 0, hitAt: -9 });
       this.tip = { x: p.x + 34 * s, y: p.y - 30 * s }; // the rod bends: its tip comes a little later
       this.rope = new Rope(this.tip.x, this.tip.y, 9, 8 * s);
       // What the pets see of it: something like a pointer.
@@ -433,54 +473,65 @@
     }
   }
 
+  const HELD = { wand: Wand, dot: DockPrey.Dot }; // what the pointer can hold
   class Toys {
     constructor(world) {
       this.world = world;
       this.ball = null;
       this.treats = [];
-      this.wand = null;
-      this.tired = new Map(); // who has had enough of the feather, and until when
+      this.wand = null; // or the light: one of HELD
+      this.mouse = this.fly = null;
+      this.tired = new Map(); // who has had enough of running after things, and until when
+      this.soon = 200 + 500 * world.dice(); // seconds to the next butterfly
     }
     get all() {
-      return [this.ball, ...this.treats, this.wand].filter(Boolean);
+      return [this.ball, ...this.treats, this.mouse, this.wand, this.fly].filter(Boolean);
     }
     hear(ev) {
-      if (ev.kind !== 'play' || !this.world.awake() || !this.world.residents.length) return;
-      if (ev.what === 'treat') this.treat(ev.index);
-      if (ev.what === 'wand') this.wave(!this.wand, ev.index);
+      const w = this.world, { what, index } = ev;
+      if (ev.kind !== 'play' || !w.awake() || !w.residents.length || !w.floors.length) return;
+      if (what === 'treat' || what === 'herb') this.treat(index, what === 'herb');
+      if (HELD[what]) this.wave(this.wand && this.wand.name === what ? null : what, index);
+      if (what === 'mouse') {
+        if (this.mouse) this.mouse.poke(); // there is one: wound up again
+        else this.mouse = new DockPrey.Clockwork(w);
+        this.tired.clear();
+      }
+      if (what === 'butterfly') this.flutter(true);
     }
     event(ev) {
-      if (ev.type === 'down' && ev.button === 0 && this.wand && this.wand.age > 0.8) this.wave(false); // back to work
+      if (ev.type === 'down' && ev.button === 0 && this.wand && this.wand.age > 0.8) this.wave(null); // back to work
     }
     under(x, y) {
-      return this.ball && this.ball.under(x, y) ? this.ball : null;
+      return [this.mouse, this.ball].find((t) => t && t.under(x, y)) || null;
     }
 
     // Something good falls from above, near the one it is meant for.
-    treat(index) {
+    treat(index, herb = false) {
       const w = this.world, list = w.residents.filter((r) => r.pet && r.mode === 'floor' && !r.covered);
       const r = list.find((o) => o.index === index) || list[Math.floor(w.dice() * list.length)];
       if (!r || this.treats.length > 11) return;
       const f = r.floor, side = r.x - f.x0 > f.x1 - r.x ? -1 : 1, far = (70 + 90 * w.dice()) * w.scale;
-      const t = new Treat(w, clamp(r.x + side * far, f.x0 + 14, f.x1 - 14), f.y - 190 * w.scale, foodOf(r.spec));
+      const x = clamp(r.x + side * far, f.x0 + 14, f.x1 - 14), y = f.y - 190 * w.scale, t = herb ? new Herb(w, x, y) : new Treat(w, x, y, foodOf(r.spec));
       this.treats.push(t);
       r.mind.begin(this.snack(r.mind, t), 'snack');
       const rival = w.residents.find((o) => o !== r && o.floor === f && o.mind.free && Math.abs(o.x - t.x) < 320 * w.scale);
       if (rival && w.dice() < 0.7) rival.mind.begin(this.snack(rival.mind, t), 'snack');
     }
     // Nobody has to be asked twice. Who plays with the ball leaves it, and the one whose menu the wand is out of wakes up for it.
-    wave(on, index) {
-      this.wand = on ? new Wand(this.world) : null;
+    wave(what, index) {
+      if (this.wand) this.wand.prey.gone = true;
+      this.wand = what ? new HELD[what](this.world) : null;
       this.tired.clear();
-      if (!on) return;
+      if (!what) return;
       for (const r of this.world.residents) {
         const { mind } = r;
-        if (mind.doing === 'ball' || (r.index === index && r.pet && r.mode === 'floor' && !r.covered)) mind.begin(this.tease(mind), 'wand');
+        if (mind.doing === 'ball' || (r.index === index && r.pet && r.mode === 'floor' && !r.covered)) mind.begin(this.tease(mind, this.wand), what);
       }
     }
-    // It comes closer and does not let the feather out of its eyes, until it has had enough for a while.
-    *tease(mind) {
-      const b = mind.body, w = this.world, s = w.scale, { prey } = this.wand;
+    // It comes closer and does not let it out of its eyes, until it has had enough for a while.
+    *tease(mind, { prey }) {
+      const b = mind.body, w = this.world, s = w.scale;
       if (b.asleep) yield* mind.wakeUp();
       yield* mind.wait(mind.slow);
       const dx = prey.x - b.x;
@@ -488,11 +539,47 @@
       yield* mind.watch(mind.between(8, 15), prey);
       this.tired.set(mind, w.time + mind.between(4, 10) * (mind.lazy ? 2 : 1));
     }
+    // What is there to run after? The feather and the light come first; a butterfly is not noticed by all at once.
+    get lures() {
+      const { wand, mouse, fly } = this;
+      return [wand, ...[mouse, fly].map((t) => (t && !t.prey.gone && !t.prey.idle ? t : null))].filter(Boolean);
+    }
+    // (When it gets quiet it flies away, unless somebody has asked for it.)
+    flutter(asked = false) {
+      if (this.fly) return;
+      this.fly = Object.assign(new DockPrey.Butterfly(this.world), { asked });
+      for (const { mind } of this.world.residents) this.tired.set(mind, this.world.time + 1.5 + (9 * this.world.dice()) / Math.max(0.2, mind.keen));
+    }
+    // It has sat down on the head of this one, who holds quite still if it is awake. Then it has to sneeze.
+    visited(who, fly) {
+      if (who.mind.free) who.mind.begin(this.host(who.mind, fly), 'butterfly');
+    }
+    *host(mind, fly) {
+      const b = mind.body, w = this.world;
+      for (let t = 0, long = mind.between(2, 5); t < long && fly.seat === b; t += mind.dt) {
+        b.nod = -0.05 * Math.min(1, t / 0.5);
+        yield;
+      }
+      b.nod = 0;
+      if (fly.seat !== b) return yield* mind.wait(0.6);
+      for (let i = 0; i < 2; i++) {
+        b.squashV -= 1.2;
+        yield* mind.wait(0.22);
+      }
+      const h = b.headAt();
+      b.squashV += 6;
+      b.says('click');
+      for (const up of [-0.2, 0.1, 0.4]) w.effects.add('puff', h.x + b.facing * h.r, h.y + up * h.r, { vx: b.facing * (70 - 40 * up), vy: 26 * up, size: 0.7 * w.scale });
+      fly.fright(b.facing);
+      yield* mind.wait(0.5);
+      mind.sign('ask');
+      yield* mind.watch(mind.between(2, 4), fly.prey);
+    }
 
     whims(mind) {
       const w = this.world, b = mind.body, { ball } = this, out = [];
       if (ball && !ball.held && ball.floor && Math.abs(ball.floor.y - b.floor.y) < 2) out.push(['ball', ball.fun ? 14 * mind.keen : 0.7 * w.zest * mind.energy * mind.keen, () => this.playBall(mind)]);
-      const t = this.treats.find((o) => !o.eater && o.floor && Math.abs(o.floor.y - b.floor.y) < 2);
+      const t = this.treats.find((o) => !o.eater && o.floor && Math.abs(o.floor.y - b.floor.y) < 2 && !(o.herb && o.known.has(mind)));
       if (t) out.push(['snack', 12, () => this.snack(mind, t)]);
       return out;
     }
@@ -560,6 +647,7 @@
         return yield* mind.wait(1.6);
       }
       t.eater = b;
+      if (t.herb) return yield* this.revel(mind, t);
       try {
         yield* this.eat(mind, 2.2, (k) => (t.left = Math.max(0.01, 1 - k)), t);
         t.left = 0;
@@ -572,6 +660,34 @@
       yield* mind.wait(0.35);
       mind.heart();
       yield* mind.wait(mind.between(0.8, 2));
+    }
+    // Catnip. A cat sniffs at it, rolls over in it and then tears up and down; the others wonder what that is about.
+    *revel(mind, t) {
+      const b = mind.body, p = b.pet, w = this.world, s = w.scale, cat = /^cat/.test(b.spec.voice || 'cat');
+      t.known.add(mind);
+      try {
+        yield* mind.sniff(t.x);
+        if (!cat) {
+          mind.sign('ask');
+          return yield* mind.wait(1);
+        }
+        mind.nextHeart = 0.4;
+        for (let i = 0; i < 7; i++) {
+          p.wheel(i % 4 < 2 ? 120 : -120);
+          b.swayTo = (i % 2 ? 4 : -4) * s;
+          b.squashV += 1.2;
+          if (i % 3 === 1) mind.heart();
+          yield* mind.wait(0.34);
+        }
+        b.swayTo = 0;
+        t.left -= 0.34;
+      } finally {
+        t.eater = null;
+      }
+      b.touched();
+      b.says('click');
+      yield* mind.wait(0.6);
+      yield* mind.dashAbout();
     }
     // Eats for so many seconds with its head down; done(part) says how far it is.
     *eat(mind, seconds, done, at) {
@@ -601,15 +717,23 @@
       const w = this.world, kind = w.settings.toys.ball, there = w.awake() && w.residents.length > 0;
       if (!BALLS[kind]) this.ball = null;
       else if ((!this.ball || this.ball.kind !== kind) && w.floors.length) this.ball = new Ball(w, kind);
-      if (this.wand && (!there || this.wand.age > 90)) this.wave(false);
-      if (!there) return;
+      if (this.wand && (!there || this.wand.age > 90)) this.wave(null);
+      if (!there) return void (this.fly = null);
+      if (w.quiet && this.fly && !this.fly.asked) this.fly.stays = 0;
+      if ((this.soon -= dt) <= 0) {
+        this.soon = (500 + 1200 * w.dice()) / w.zest;
+        const hour = w.now().getHours(), season = w.part('Season');
+        if (w.settings.season && hour >= 7 && hour < 19 && !w.quiet && w.pointer.idle < 120 && !(season && season.kind === 'snow')) this.flutter();
+      }
       for (const t of this.all) t.step(dt);
       this.treats = this.treats.filter((t) => !t.gone);
-      if (this.wand) for (const { mind } of w.residents) if (mind.free && mind.doing !== 'wand' && w.time > (this.tired.get(mind) || 0)) mind.begin(this.tease(mind), 'wand');
+      for (const key of ['mouse', 'fly']) if (this[key] && this[key].gone) this[key] = null;
+      const [toy] = this.lures;
+      if (toy) for (const { mind } of w.residents) if (mind.free && w.time > (this.tired.get(mind) || 0)) mind.begin(this.tease(mind, toy), toy.name);
     }
     patience() {
-      if (this.wand || this.treats.some((t) => !t.floor || t.eater)) return 0;
-      return this.ball && !this.ball.rests ? 0 : Infinity;
+      if (this.wand || this.treats.some((t) => !t.floor || t.eater) || [this.ball, this.mouse].some((t) => t && !t.rests)) return 0;
+      return this.fly ? this.fly.patience() : Infinity;
     }
     bounds() {
       return this.all.map((t) => t.box());

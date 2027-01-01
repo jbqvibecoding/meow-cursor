@@ -2,21 +2,10 @@
 // put them, and can be moved by hand.
 (function (globalScope) {
   const { Pets, DockEffects } = globalScope;
-  const { clamp } = Pets;
+  const { clamp } = Pets, { minutes, within } = globalScope.Almanac;
 
-  // '22:30' as minutes of the day
-  const minutes = (text) => {
-    const m = /^(\d{1,2}):(\d{2})$/.exec(text || '');
-    return m ? (Number(m[1]) % 24) * 60 + Number(m[2]) : null;
-  };
   // Does the minute t come after a, and not after b? Over midnight too.
   const between = (a, t, b) => t != null && (t - a + 1440) % 1440 > 0 && (t - a + 1440) % 1440 <= (b - a + 1440) % 1440;
-  // Is it now between these two times, over midnight too?
-  function within(from, to, now) {
-    const a = minutes(from), b = minutes(to), n = now.getHours() * 60 + now.getMinutes();
-    if (a == null || b == null || a === b) return false;
-    return a < b ? n >= a && n < b : n >= a || n < b;
-  }
 
   // Something that stands on the home floor. `key` is its name in the settings, wide and tall are its size.
   class Piece {
@@ -294,7 +283,7 @@
       }
       const night = this.night, free = bed && !bed.held && [null, b].includes(bed.who) && [null, b].includes(bed.booked);
       if (b.inside) return [night || mind.energy < 0.4 ? ['bed', 1e3, () => this.sleepInBed(mind, night)] : ['up', 1e3, () => this.getUp(mind)]];
-      if (free) out.push(['bed', night ? 30 : mind.energy < 0.5 ? 9 * (1 - mind.energy) : 0.15, () => this.sleepInBed(mind, night)]);
+      if (free) out.push(['bed', night ? 300 : mind.energy < 0.5 ? 9 * (1 - mind.energy) : 0.15, () => this.sleepInBed(mind, night)]);
       if (night && !free) out.push(['night', 14, () => mind.nap(mind.between(240, 600))]);
       return out;
     }
@@ -392,6 +381,5 @@
     }
   }
 
-  globalScope.DockHome = { within, minutes };
   globalScope.DockWorld.PARTS.push(Home);
 })(typeof window !== 'undefined' ? window : globalThis);

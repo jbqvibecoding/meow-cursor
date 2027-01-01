@@ -42,6 +42,33 @@ test('a reminder comes after so many minutes at the computer, not of absence', (
   assert.deepEqual(said, []);
 });
 
+test('late in the evening one of them says so, until somebody goes to bed', () => {
+  let time = new Date(2026, 0, 1, 20, 0).getTime(), idle = 0;
+  const said = [], all = complete({ dock: { reminders: { late: { on: true, at: '23:00' } } } }).dock.reminders;
+  const clock = () => `${new Date(time).getHours()}:${String(new Date(time).getMinutes()).padStart(2, '0')}`;
+  const r = new Reminders({ settings: () => all, idle: () => idle, remind: (what) => void said.push(`${what} ${clock()}`), now: () => new Date(time) });
+  const until = (h) => {
+    do {
+      time += 20000;
+      r.pass(20);
+    } while (new Date(time).getHours() !== h);
+  };
+  until(1);
+  assert.deepEqual(said, ['late 23:00', 'late 23:30', 'late 0:00', 'late 0:30', 'late 1:00']);
+  idle = 1000;
+  until(2);
+  assert.equal(said.length, 5, 'nobody is there');
+  idle = 0;
+  until(3);
+  assert.deepEqual(said.slice(5), ['late 2:00', 'late 2:30'], 'whoever comes back is told at once');
+  until(22);
+  assert.equal(said.pop(), 'late 4:30', 'then it is early');
+  until(0);
+  assert.equal(said.pop(), 'late 0:00');
+  assert.equal(said.pop(), 'late 23:30');
+  assert.equal(said.pop(), 'late 23:00', 'the next evening again');
+});
+
 test('one of them says it, and whoever strokes it has read it', async () => {
   const w = await world(['puwpet:orange', 'dotkin:fox', 'duck'], { dock: alone }), notes = w.part('Notes');
   w.run(4);
@@ -175,6 +202,17 @@ test('a file that is dragged onto one is caught, if they eat files', async () =>
         w.hear({ kind: 'grip', type: 'refused' });
         w.run(0.2);
         assert.ok(files.busy && !files.paper && w.effects.all.some((e) => e.kind === 'ask'), 'it still says so');
+        // What it must not touch it does not even taste, and says why
+        w.until(() => !files.busy, 6, 'it has shaken its head');
+        w.hear({ kind: 'grip', type: 'fed', nothing: true, why: 'not this one' });
+        w.until(() => w.part('Notes').note, 6, 'it says why');
+        assert.deepEqual([w.part('Notes').note.lines, w.part('Notes').note.who, files.paper], [['not this one'], cat, null]);
+        w.run(12, () => sound(w));
+        assert.ok(!files.why && !files.next && !files.busy);
+        // One of two files: it eats that one and says why the other stays
+        w.hear({ kind: 'grip', type: 'fed', nothing: false, why: 'not that one' });
+        w.until(() => files.paper, 2, 'it eats');
+        w.until(() => w.part('Notes').note, 9, 'it says why after the meal');
       }
       w.free();
     }
@@ -232,9 +270,15 @@ test('the menus say and do what the settings are', () => {
   const menu = () => petMenu(lend, { index: 2, name: '狐狸' });
   assert.equal(menu()[0].label, '狐狸');
   find(menu(), '给零食').click();
-  find(menu(), '逗猫棒').click();
+  find(menu(), '给猫薄荷').click();
   find(menu(), '添粮').click();
-  assert.deepEqual(done, [['treat', 2], ['wand', 2], ['feed']]);
+  const plays = find(menu(), '逗它玩').submenu;
+  for (const what of ['逗猫棒', '红点', '发条老鼠', '蝴蝶']) find(plays, what).click();
+  assert.deepEqual(done.splice(0), [['treat', 2], ['herb', 2], ['feed'], ['wand', 2], ['dot', 2], ['mouse', 2], ['butterfly', 2]]);
+  assert.equal(find(menu(), '开大会').enabled, false, 'not for one alone');
+  s.dock.pets.push({ id: 'duck' });
+  find(menu(), '开大会').click();
+  assert.deepEqual(done, [['party', 2]]);
   assert.ok(s.dock.toys.bowl.on, 'without a bowl there is nothing to fill');
   const ball = () => find(menu(), '球').submenu;
   assert.deepEqual(ball().filter((i) => i.checked).map((i) => i.label), ['不放']);
@@ -252,7 +296,7 @@ test('the menus say and do what the settings are', () => {
   assert.deepEqual(done.pop(), ['open', 2]);
   s.language = 'en';
   assert.ok(find(petMenu(lend, {}), 'Treat') && !petMenu(lend, {})[0].type, 'a thing has no name');
-  assert.equal(thingsMenu(lend).length, 7);
+  assert.equal(thingsMenu(lend).length, 9);
 
   const wide = { x: 0, y: 0, width: 1000, height: 700 };
   assert.ok(beside({ x: 100, y: 600, width: 60, height: 60 }, wide).x >= 160);

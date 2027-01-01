@@ -68,12 +68,12 @@ jobs:
       - name: Play the scenes (Windows, macOS)
         if: matrix.id != 'linux' && !cancelled()
         shell: bash
-        run: for s in pointer manners dock things desktop days real real-hand; do npx electron test/app/run.js $s shots || failed=1; done; exit ${failed:-0}
+        run: for s in pointer manners dock things play desktop days real real-hand; do npx electron test/app/run.js $s shots || failed=1; done; exit ${failed:-0}
       - name: Play the scenes (Linux)
         if: matrix.id == 'linux'
         env:
           SOFTWARE_GL: 1
-        run: for s in pointer manners dock things desktop days; do xvfb-run -a -s '-screen 0 1280x720x24' npx electron --no-sandbox test/app/run.js $s shots || failed=1; done; exit ${failed:-0}
+        run: for s in pointer manners dock things play desktop days; do xvfb-run -a -s '-screen 0 1280x720x24' npx electron --no-sandbox test/app/run.js $s shots || failed=1; done; exit ${failed:-0}
 
       - name: Measure what it takes
         continue-on-error: true

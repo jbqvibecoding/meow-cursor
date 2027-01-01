@@ -2,46 +2,25 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { Menu, BrowserWindow, shell } = require('electron');
+const { shell } = require('electron');
+const { grip, menuOf } = require('../look');
 
-module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings, in: page }) => {
+module.exports = async (api) => {
+  const { W, H, mouse, desk, shot, wait, until, check, settings, in: page } = api;
   const n = 14, size = 50, wide = n * 54 + 16, left = Math.round((W - wide) / 2), bar = [left, H - 66, wide, 62];
   const icons = Array.from({ length: n }, (_, i) => [left + 8 + i * 54, H - 60, size, size]);
   const low = { x: left - 60, y: H - 330, width: Math.min(W - left + 60, wide + 120), height: 330 };
   const pets = () => page('overlay.dock.residents.map((r) => ({ mode: r.mode, x: r.x, y: r.y, tall: r.tall, doing: r.mind.doing }))');
-  const grip = () => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().includes('grip.html'));
-  const menus = [], build = Menu.buildFromTemplate;
-  Menu.buildFromTemplate = (template) => {
-    const menu = build.call(Menu, template);
-    menus.push(menu);
-    return menu;
-  };
 
   await page('overlay.dock.now = () => new Date(2026, 5, 10, 12, 0); 0'); // nobody goes to bed
   desk([{ at: [0, 0, W, H], work: [0, 25, W, H - 25 - 70], bar, edge: 'bottom', autohide: false, icons, exact: true, full: false }], []);
   await until(async () => (await pets()).length === 3 && (await pets()).every((p) => p.mode === 'floor'), 30, 'the pets to stand on the Dock');
   await shot('home', low);
 
-  // The menu. The hand follows the cat until the grip lies under it.
-  const cat = async () => (await pets())[0];
-  await until(
-    async () => {
-      const p = await cat();
-      await mouse.go(p.x, p.y - p.tall * 0.6, 0.15);
-      await wait(0.25);
-      return grip().isVisible() && page('overlay.dock.over === overlay.dock.residents[0]'); // not somebody in front of it
-    },
-    15,
-    'the grip'
-  );
-  menus.length = 0;
-  for (const type of ['mouseDown', 'mouseUp']) grip().webContents.sendInputEvent({ type, x: 25, y: 25, button: 'right', clickCount: 1 });
-  await until(() => menus.some((m) => m.items[0].label === '毛绒橘猫'), 5, 'the menu of the cat');
-  const menu = menus.find((m) => m.items[0].label === '毛绒橘猫'), labels = menu.items.map((i) => i.label).filter(Boolean);
-  check(labels.join(' ') === '毛绒橘猫 给零食 逗猫棒 添粮 球 食盆 小床 安静一小时 全部隐藏  (Alt+Shift+H) 换一只、换配色…', `its menu: ${labels.join(' ')}`);
-  await wait(0.5);
-  menu.closePopup();
-  const choose = (label) => menu.items.find((i) => i.label === label).click();
+  const cat = async () => (await pets())[0], { labels, item, choose } = await menuOf(api, 0, '毛绒橘猫'), its = labels().join(' ');
+  check(its === '毛绒橘猫 给零食 给猫薄荷 添粮 逗它玩 开大会 球 食盆 小床 安静一小时 全部隐藏  (Alt+Shift+H) 换一只、换配色…', `its menu: ${its}`);
+  const games = labels(item('逗它玩').submenu).join(' ');
+  check(games === '逗猫棒 红点 发条老鼠 蝴蝶', `what one can play with it: ${games}`);
   const toys = (code) => page(`(() => { const toys = overlay.dock.part('Toys'), home = overlay.dock.part('Home'); return ${code}; })()`);
 
   choose('给零食');

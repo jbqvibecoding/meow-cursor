@@ -1,7 +1,20 @@
 // What day it is: the 24 solar terms by the place of the sun, festivals, and what flies through the air at that time of the
-// year. The main process asks it what the pets may say (src/main/index.js), the Dock what there is to see (src/dock/season.js).
+// year; and whether it is time for something. The main process asks it what the pets may say (src/main/index.js), the Dock
+// what there is to see (src/dock/season.js).
 (function (globalScope) {
   const DAY = 864e5, RAD = Math.PI / 180;
+
+  // '22:30' as minutes of the day
+  const minutes = (text) => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(text || '');
+    return m ? (Number(m[1]) % 24) * 60 + Number(m[2]) : null;
+  };
+  // Is it now between these two times, over midnight too?
+  function within(from, to, now) {
+    const a = minutes(from), b = minutes(to), n = now.getHours() * 60 + now.getMinutes();
+    if (a == null || b == null || a === b) return false;
+    return a < b ? n >= a && n < b : n >= a || n < b;
+  }
 
   // Where the sun stands, in degrees from the spring equinox. Right to about a hundredth of a degree, a quarter of an hour.
   function sunAt(date) {
@@ -62,7 +75,7 @@
     return (month === 11 && day >= 20) || (month === 0 && day <= 3) || (m === '1' && d <= 15) || festivalOn(date) === 'springEve';
   }
 
-  const api = { sunAt, termOn, lunar, festivalOn, greetingOn, weatherAt, fireworksAt, scarfOn };
+  const api = { minutes, within, sunAt, termOn, lunar, festivalOn, greetingOn, weatherAt, fireworksAt, scarfOn };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else globalScope.Almanac = api;
 })(typeof window !== 'undefined' ? window : globalThis);

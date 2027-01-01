@@ -42,7 +42,7 @@
       [0, 1].forEach((i) => $('dockBowl' + i).addEventListener('change', (e) => this.patch({ toys: { bowl: { times: [0, 1].map((k) => (k === i ? e.target.value : toys().bowl.times[k] || '')) } } })));
       $('dockBedFrom').addEventListener('change', (e) => e.target.value && this.patch({ toys: { bed: { from: e.target.value } } }));
       $('dockBedTo').addEventListener('change', (e) => e.target.value && this.patch({ toys: { bed: { to: e.target.value } } }));
-      this.reminders = Object.fromEntries(['water', 'stand', 'eyes', 'own'].map((what) => [what, this.reminder(what)]));
+      this.reminders = Object.fromEntries(['water', 'stand', 'eyes', 'late', 'own'].map((what) => [what, this.reminder(what)]));
       // What leaves the desktop has to be wanted: one is asked before.
       $('toggleDockEats').addEventListener('change', (e) => {
         if (e.target.checked && !globalScope.confirm(this.say('eatsAsk'))) e.target.checked = false;
@@ -119,24 +119,29 @@
       const gifts = $('dockGifts');
       gifts.title = this.say('tryOn');
       gifts.textContent = '';
-      for (const [key, what] of [['treat', 'treat'], ['wand', 'wand'], ...(toys.bowl.on ? [['feed', 'feed']] : [])]) {
-        const b = make('button', '', this.say(key));
-        b.addEventListener('click', () => this.world && this.world.hear({ kind: 'play', what, index: what === 'treat' ? this.chosen : undefined }));
+      const all = { treat: this.say('treat'), herb: this.say('herb'), ...this.say('plays') };
+      if (toys.bowl.on) all.feed = this.say('feed');
+      if (this.cards.length > 1) all.party = this.say('party');
+      for (const [what, label] of Object.entries(all)) {
+        const b = make('button', '', label);
+        b.addEventListener('click', () => this.world && this.world.hear({ kind: 'play', what, index: this.chosen }));
         gifts.appendChild(b);
       }
     }
-    // One thing they may remind of: its switch, its minutes, and what they say. The card stays, or typing would be cut short.
+    // One thing they may remind of: its switch, its minutes (or from when on), and what they say. The card stays, or typing
+    // would be cut short.
     reminder(what) {
-      const card = make('div', 'mini-toggle-card tall'), words = make('div'), sw = make('label', 'switch switch-sm'), box = make('input'), title = make('div', 'mini-toggle-title');
-      const row = make('div', 'dock-times'), every = make('span'), minutes = make('input'), unit = make('span'), own = what === 'own', text = own ? make('input', 'dock-words') : make('div', 'mini-toggle-sub');
+      const own = what === 'own', late = what === 'late', card = make('div', `mini-toggle-card tall${own ? ' wide' : ''}`), words = make('div'), sw = make('label', 'switch switch-sm'), box = make('input'), title = make('div', 'mini-toggle-title');
+      const row = make('div', 'dock-times line'), before = make('span'), when = make('input'), after = make('span'), text = own ? make('input', 'dock-words') : make('div', 'mini-toggle-sub');
       const patch = (change) => this.patch({ reminders: { [what]: change } });
       box.type = 'checkbox';
       box.dataset.key = what;
       box.addEventListener('change', () => patch({ on: box.checked }));
-      Object.assign(minutes, { type: 'number', min: 1, max: 480, step: 5 });
-      minutes.addEventListener('change', () => {
-        minutes.value = Math.max(1, Math.min(480, Math.round(Number(minutes.value)) || 30));
-        patch({ every: Number(minutes.value) });
+      Object.assign(when, late ? { type: 'time' } : { type: 'number', min: 1, max: 480, step: 5 });
+      when.addEventListener('change', () => {
+        if (late) return void (when.value && patch({ at: when.value }));
+        when.value = Math.max(1, Math.min(480, Math.round(Number(when.value)) || 30));
+        patch({ every: Number(when.value) });
       });
       if (own) {
         text.type = 'text';
@@ -145,22 +150,21 @@
       }
       sw.append(box, make('span', 'slider'));
       words.append(title, ...(own ? [] : [text]));
-      row.append(every, minutes, unit);
+      row.append(before, when, after);
       card.append(words, sw, ...(own ? [text] : []), row);
       $('dockReminders').appendChild(card);
-      return { box, title, text, every, minutes, unit };
+      return { box, title, text, before, when, after };
     }
     favours(s) {
-      const set = (el, v) => el !== document.activeElement && (el.value = v), [every, minutes] = this.say('every');
+      const set = (el, v) => el !== document.activeElement && (el.value = v);
       $('dockRemindersTitle').textContent = this.say('reminders');
       $('dockRemindersDesc').textContent = this.say('remindersDesc');
       for (const [what, r] of Object.entries(this.reminders)) {
-        const [title, text] = this.say(what), now = s.reminders[what];
+        const [title, text] = this.say(what), now = s.reminders[what], late = what === 'late';
         r.title.textContent = title;
-        r.every.textContent = every;
-        r.unit.textContent = minutes;
+        this.say(late ? 'from' : 'every').forEach((words, i) => ([r.before, r.after][i].textContent = words));
         r.box.checked = now.on;
-        set(r.minutes, now.every);
+        set(r.when, late ? now.at : now.every);
         if (what === 'own') {
           r.text.placeholder = text;
           set(r.text, now.text);

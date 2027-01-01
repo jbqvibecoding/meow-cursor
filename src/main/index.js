@@ -25,6 +25,7 @@ const { thingsMenu, peaceMenu, petMenu, beside } = require('./dockMenu');
 const { Reminders } = require('./reminders');
 const { Autostart, NAME } = require('./autostart');
 const { greetingOn } = require('../shared/almanac');
+const { eatable } = require('./eatable');
 
 const IS_WIN = process.platform === 'win32';
 const IS_MAC = process.platform === 'darwin';
@@ -423,12 +424,22 @@ ipcMain.on('overlay:drawn', (ev, yes) => {
 });
 ipcMain.on('dock:tell', (ev, what, more) => dockPets && dockPets.told(overlays.of(ev.sender), what, more));
 ipcMain.on('grip:felt', (_ev, felt) => grip.felt(felt));
+// What they never eat, beside what src/main/eatable.js knows.
+function precious() {
+  const { env } = process, exe = app.getPath('exe');
+  return {
+    home: app.getPath('home'),
+    kept: [...['desktop', 'documents', 'downloads', 'music', 'pictures', 'videos', 'appData', 'userData'].map((name) => app.getPath(name)), env.LOCALAPPDATA, env.OneDrive, env.OneDriveCommercial, env.OneDriveConsumer],
+    whole: [env.SystemRoot, env.ProgramFiles, env['ProgramFiles(x86)'], env.ProgramW6432, env.ProgramData, env.PORTABLE_EXECUTABLE_FILE, env.APPIMAGE, IS_MAC ? path.resolve(exe, '..', '..', '..') : path.dirname(exe)]
+  };
+}
 // A file for a pet goes where deleted files go: one can put it back from there.
 ipcMain.on('grip:fed', async (ev, files) => {
   const { win, overlay } = grip;
   if (!settings.dock.eats || !win || win.isDestroyed() || ev.sender !== win.webContents || !overlay || !Array.isArray(files)) return;
-  grip.tell(overlay, { type: 'fed' });
-  for (const file of files) {
+  const all = precious(), food = files.filter((f) => eatable(f, all));
+  grip.tell(overlay, { type: 'fed', nothing: !food.length, why: food.length < files.length ? dockTexts(settings.language, process.platform)('eatsNot') : '' });
+  for (const file of food) {
     try {
       await shell.trashItem(path.normalize(file));
     } catch (err) {

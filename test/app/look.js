@@ -1,4 +1,34 @@
 // What the scenes look at.
+const { Menu, BrowserWindow } = require('electron');
+
+exports.grip = () => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().includes('grip.html'));
+// The menu of a pet on the Dock. The hand follows it until the grip lies under the hand, and clicks with the right button.
+exports.menuOf = async ({ mouse, wait, until, in: page }, index, name) => {
+  const menus = [], build = Menu.buildFromTemplate;
+  Menu.buildFromTemplate = (template) => {
+    const menu = build.call(Menu, template);
+    menus.push(menu);
+    return menu;
+  };
+  await until(
+    async () => {
+      const p = await page(`(({ x, y, tall }) => ({ x, y, tall }))(overlay.dock.residents[${index}])`);
+      await mouse.go(p.x, p.y - p.tall * 0.6, 0.15);
+      await wait(0.25);
+      return exports.grip().isVisible() && page(`overlay.dock.over === overlay.dock.residents[${index}]`); // not somebody in front of it
+    },
+    15,
+    'the grip'
+  );
+  menus.length = 0;
+  for (const type of ['mouseDown', 'mouseUp']) exports.grip().webContents.sendInputEvent({ type, x: 25, y: 25, button: 'right', clickCount: 1 });
+  const menu = await until(() => menus.find((m) => m.items[0].label === name), 5, `the menu of ${name}`);
+  Menu.buildFromTemplate = build;
+  await wait(0.5);
+  menu.closePopup();
+  const all = (items) => items.flatMap((i) => [i, ...(i.submenu ? all(i.submenu.items) : [])]);
+  return { labels: (from = menu) => from.items.map((i) => i.label).filter(Boolean), item: (label) => all(menu.items).find((i) => i.label === label), choose: (label) => all(menu.items).find((i) => i.label === label).click() };
+};
 exports.near = (a, b, far) => Math.hypot(a.x - b.x, a.y - b.y) < far;
 exports.screens = (W, H, full = false, more = {}) => [
   { at: [0, 0, W, H], work: [0, 0, W, H - 48], bar: [0, H - 48, W, 48], edge: 'bottom', autohide: false, icons: [], exact: true, full, ...more }

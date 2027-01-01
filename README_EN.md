@@ -21,12 +21,13 @@ Desktop pets, two kinds in one app. One **runs after your mouse pointer** and ca
 - **Up to 5** stroll and nap along its top edge, pat the icons, sniff at them and hop over them.
 - **Touch them**: move the pointer back and forth over one to stroke it. Hold it to pick it up; throw it and it tumbles before it lands.
 - **They climb windows**: up to the top edge of one nearby. They ride along when it moves, and fall when it closes. You can also put them there.
-- **They know each other**: they touch noses, wash and chase each other, quarrel, go for walks together, and sleep side by side.
-- **Toys and furniture**: a ball of yarn, a rubber ball, a tennis ball, a feather on a string, treats; a bowl that is filled on time and a bed for the night. Drag them wherever you like.
-- **Music**: they sit and sway while your computer plays.
+- **They know each other**: they touch noses, wash and chase each other, quarrel, go for walks together, and sleep side by side. Or call them together: they hop in turn, sing, march in a line, or end up in a brawl.
+- **Toys**: a feather on a string, a ball of yarn, a rubber ball, a tennis ball, a red dot, a clockwork mouse, catnip, treats. On some days a butterfly comes by and settles on somebody's head.
+- **Furniture**: a bowl that is filled on time and a bed for the night. Drag them wherever you like.
+- **Sounds**: they sit and sway while your computer plays music, and prick up their ears at a sudden ping.
 - **Seasons**: snow in winter, petals in spring, fireflies on summer nights, leaves in autumn, fireworks at New Year. On solar terms and festivals one of them says so.
-- **Reminders** (off by default): drink, get up, rest your eyes, or one of your own. Only time at the computer counts.
-- **Feed them files** (off by default): drop a file on a pet and it goes to the Recycle Bin or the Trash, where you can get it back.
+- **Reminders** (off by default): drink, get up, rest your eyes, or one of your own; only time at the computer counts. And when you are still there late at night, one of them sends you to bed.
+- **Feed them files** (off by default): drop a file on a pet and it goes to the Recycle Bin or the Trash, where you can get it back. What matters, such as system folders or the whole desktop, it does not eat.
 
 A right click on a pet opens its menu. `Alt + Shift + H` hides everything, and brings it back. The two kinds have separate switches, so you can have just one.
 

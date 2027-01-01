@@ -1,5 +1,6 @@
 // Something plays: the pets sit down and listen, sway with it, and notes come out of them. Nobody tells us the tune, only
-// whether there is one; so all of them keep the time of a leisurely song together.
+// whether there is one; so all of them keep the time of a leisurely song together. A ping out of the silence makes one of them
+// prick up its ears.
 (function (globalScope) {
   const BEATS = 108 / 60; // a second
 
@@ -9,6 +10,7 @@
       this.level = 0;
       this.plays = false;
       this.heard = 0; // seconds of sound, or of silence while it plays
+      this.silent = 0; // seconds
       this.beat = 0;
     }
     hear(ev) {
@@ -19,6 +21,8 @@
       this.beat += dt * BEATS;
       // A ping or a word is no music, a pause between two songs does not end it, and our own voices do not count.
       const sound = this.level > 0 && !(w.time - w.saidAt < 1.5);
+      if (sound && this.silent > 20 && this.on()) this.ping();
+      this.silent = this.level > 0 ? 0 : this.silent + dt;
       this.heard = sound !== this.plays ? this.heard + dt : 0;
       if (this.heard > (this.plays ? 4 : 3)) {
         this.plays = !this.plays;
@@ -28,6 +32,23 @@
     }
     on() {
       return !!this.world.settings.music && this.world.awake() && !this.world.quiet;
+    }
+    ping() {
+      const w = this.world, ears = w.residents.map((r) => r.mind).filter((mind) => mind.free), mind = ears[Math.floor(w.dice() * ears.length)];
+      if (mind && mind.may('ping', 45) && w.dice() < 0.7) mind.begin(this.prick(mind), 'prick');
+    }
+    *prick(mind) {
+      const b = mind.body, shy = mind.dice() < 0.3;
+      mind.sign(shy ? 'bang' : 'ask');
+      b.squashV += 3;
+      if (shy) {
+        b.leap(b.x, b.floor.y, 18 * this.world.scale);
+        yield* mind.until(() => b.mode === 'floor', 2);
+      }
+      for (let i = 0; i < 2; i++) {
+        yield* mind.face(-b.facing);
+        yield* mind.wait(mind.between(0.5, 0.9));
+      }
     }
     whims(mind) {
       return this.plays && this.on() ? [['listen', 9, () => this.listen(mind)]] : [];

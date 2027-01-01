@@ -8,6 +8,7 @@ const { EventEmitter } = require('events');
 const { Mouse, parseLine } = require('../src/main/hook');
 const { Desk } = require('../src/main/desk');
 const { Autostart, NAME } = require('../src/main/autostart');
+const { eatable } = require('../src/main/eatable');
 const { complete, DEFAULT_SETTINGS } = require('../src/shared/config');
 
 const same = (p) => p;
@@ -245,4 +246,28 @@ test('on Linux it is a file, and what the desktop has written into it counts', (
   assert.ok(!fs.existsSync(start.linuxFile) && !start.still());
   start.set(false);
   fs.rmSync(home, { recursive: true });
+});
+
+test('what a pet must not eat', () => {
+  const win = { home: 'C:\\Users\\me', kept: ['C:\\Users\\me\\Desktop', 'D:\\My Documents', undefined, ''], whole: ['E:\\Apps\\MeowCursor', undefined] };
+  const mac = { home: '/Users/me', kept: ['/Users/me/Desktop', '/Users/me/Library/Application Support/MeowCursor'], whole: ['/Users/me/Apps/MeowCursor.app'] };
+  const linux = { home: '/home/me', kept: ['/home/me/Documents'], whole: ['/home/me/apps/meow'] };
+  const food = (list, places, platform) => list.filter((f) => eatable(f, places, platform));
+  const never = {
+    win32: [
+      'C:\\', 'd:/', '\\\\server\\share', 'C:\\Users', 'C:\\Users\\me', 'c:\\users\\ME\\desktop\\', 'C:\\Users\\me\\x\\..\\Desktop', 'C:\\Users\\Public', 'D:\\My Documents',
+      'C:\\Windows', 'C:\\WINDOWS\\System32\\a.dll', 'C:\\Program Files\\App\\app.exe', 'E:\\Apps', 'E:\\Apps\\MeowCursor\\resources\\app.asar', 'notes.txt', '\\\\?\\C:\\Windows', '', null, 7
+    ],
+    darwin: ['/', '/Users', '/Users/me', '/users/ME/desktop', '/Users/Shared', '/System/x', '/Library/Fonts/a.ttf', '/Applications/Mail.app', '/Volumes/Backup', '/Users/me/Library', '/Users/me/Library/CloudStorage/Dropbox', '/Users/me/Library/Mobile Documents/com~apple~CloudDocs', '/Users/me/Apps/MeowCursor.app/Contents', '/private'],
+    linux: ['/', '/home', '/home/me', '/home/me/Documents', '/home/you', '/usr/bin/ls', '/mnt/disk', '/home/me/apps/meow/meow']
+  };
+  const fine = {
+    win32: ['C:\\Users\\me\\Desktop\\a.txt', 'D:\\My Documents\\old', 'D:\\My Documents 2', 'E:\\Apps\\Other', '\\\\server\\share\\a.txt', 'C:\\temp\\x.zip', 'C:\\Windows.old'],
+    darwin: ['/Users/me/Desktop/a.txt', '/Users/me/Desktop/folder/', '/Volumes/Backup/a.txt', '/Users/me/Library/Mobile Documents/com~apple~CloudDocs/a.txt', '/private/var/folders/xy/a.png', '/Users/me/Apps/Other.app'],
+    linux: ['/home/me/Documents/a', '/home/me/documents', '/tmp/a', '/mnt/disk/a']
+  };
+  for (const [platform, places] of [['win32', win], ['darwin', mac], ['linux', linux]]) {
+    assert.deepEqual(food(never[platform], places, platform), [], platform);
+    assert.deepEqual(food(fine[platform], places, platform), fine[platform], platform);
+  }
 });

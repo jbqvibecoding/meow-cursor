@@ -139,6 +139,7 @@
     // Lies down and sleeps, right here. (In the time that is skipped some engines would take a few steps.)
     nap() {
       const p = this.pet, x = p.x;
+      if (p.dozing()) return; // or moving its pointer would wake it up
       this.halt();
       p.lead(this.led);
       p.nap();

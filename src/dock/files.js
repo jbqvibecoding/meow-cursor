@@ -1,5 +1,5 @@
-// A pet that eats files: what one drops on it goes to the Recycle Bin or the Trash. The main process does that
-// ('grip:fed' in src/main/index.js); here one sees it.
+// A pet that eats files: what one drops on it goes to the Recycle Bin or the Trash. The main process does that, and decides
+// what it must not touch ('grip:fed' in src/main/index.js); here one sees it.
 (function (globalScope) {
   class Files {
     constructor(world) {
@@ -9,10 +9,11 @@
       this.busy = false;
       this.paper = null; // { who, left } while one is being eaten
       this.refused = false;
+      this.why = ''; // what it says about that
     }
     hear(ev) {
       if (ev.kind !== 'grip') return;
-      if (ev.type === 'fed') Object.assign(this, { eater: this.guest(), next: 'eat', refused: false });
+      if (ev.type === 'fed') Object.assign(this, { eater: this.guest(), next: ev.nothing ? 'shake' : 'eat', refused: !!ev.nothing, why: ev.why || '' });
       if (ev.type === 'refused') {
         this.refused = true;
         if (!this.busy && !this.next) this.next = 'shake'; // the system took longer than the meal
@@ -26,7 +27,11 @@
       return all.filter((r) => r.under(p.x, p.y, 2)).pop() || all.sort((a, b) => far(a) - far(b))[0];
     }
     step() {
-      const { eater, next, world } = this;
+      const { eater, next, world, why } = this;
+      if (!next && why && !this.busy) {
+        this.why = '';
+        if (world.residents.includes(eater) && eater.mode === 'floor') world.part('Notes').say(why, 8, eater);
+      }
       if (!next || (world.residents.includes(eater) && eater.mode !== 'floor')) return;
       this.next = '';
       if (world.residents.includes(eater)) eater.mind.begin(this.feast(eater.mind, next === 'eat'), 'feast');

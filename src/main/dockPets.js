@@ -27,9 +27,11 @@ class DockPets {
     if (kind === 'sound') this.say(o, { kind: 'sound', level: desk.sound });
   }
 
-  // Somebody gives them something: a treat for this one, the wand out of the menu of this one, or something to eat.
+  // Somebody gives them something, out of the menu of this one. What the pointer holds goes with it to every screen, and the
+  // bowl may stand on another one; everything else is for the screen where this one is.
   play(what, index) {
-    for (const o of this.overlays.alive()) if (o.listens && (what !== 'treat' || index == null || (o.who || []).includes(index))) this.say(o, { kind: 'play', what, index });
+    const anywhere = index == null || ['wand', 'dot', 'feed'].includes(what);
+    for (const o of this.overlays.alive()) if (o.listens && (anywhere || (o.who || []).includes(index))) this.say(o, { kind: 'play', what, index });
   }
 
   // One of them says something. False if nobody can: nobody lives there, or a full screen hides them.
