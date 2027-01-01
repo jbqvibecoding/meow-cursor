@@ -18,6 +18,9 @@
       if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
       }
+      // An open context keeps the speakers awake, and to others it looks as if something were playing all the time.
+      clearTimeout(this.rest);
+      this.rest = setTimeout(() => this.ctx.suspend().catch(() => {}), 4000);
       return this.ctx;
     }
 

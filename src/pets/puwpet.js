@@ -151,7 +151,7 @@
     make: (s, options) => new PlushPet(s, options),
     portrait(s, options) {
       const u = (options.dpr || 1) * (options.scale || 1) * UNIT, w = Math.ceil(W * u), h = Math.ceil(H * u);
-      const at = wasm.pose_picture(s.number, 3, 2, -2.52, w, h, u, options.flat ? 1 : 0);
+      const at = wasm.pose_picture(s.number, 3, 2, -2.52, w, h, u, options.style && options.style.presetId === 'flat' ? 1 : 0);
       const holder = { sheet: Pets.Pet.prototype.sheet };
       const canvas = paintInto(holder, at, w, h, true);
       return canvas && { canvas, w, h, ox: w / 2, oy: h / 2 + feet * u };

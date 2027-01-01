@@ -284,9 +284,10 @@ namespace MeowCursorHook
             ask.Add(AutomationElement.ClassNameProperty);
             ask.Add(AutomationElement.AutomationIdProperty);
             ask.AutomationElementMode = AutomationElementMode.None;
+            AutomationElement bar = AutomationElement.FromHandle(hwnd); // before Activate: under it one gets only copies
             using (ask.Activate())
             {
-                AutomationElementCollection all = AutomationElement.FromHandle(hwnd).FindAll(
+                AutomationElementCollection all = bar.FindAll(
                     TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
                 foreach (AutomationElement e in all)
                 {

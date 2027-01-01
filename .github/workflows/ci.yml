@@ -48,11 +48,15 @@ jobs:
       - name: What the helper can do here
         if: matrix.id != 'linux'
         run: ./native/bin/${{ matrix.id }}-hook --selftest
+      - name: Work out the Dock in several sizes
+        if: matrix.id == 'mac' && !cancelled() && contains(github.event.head_commit.message, '[dock]')
+        run: ./test/dock-sizes.sh
       - name: Tests
+        if: ${{ !cancelled() }}
         run: npm test
 
       - name: Draw all 36 pets (Windows, macOS)
-        if: matrix.id != 'linux'
+        if: matrix.id != 'linux' && !cancelled()
         run: npx electron test/sheet/run.js shots/pets.png
       - name: Draw all 36 pets (Linux)
         if: matrix.id == 'linux'
@@ -62,7 +66,7 @@ jobs:
 
       # The app itself, with a mouse and a desktop that are only told to it, and then with the real ones.
       - name: Play the scenes (Windows, macOS)
-        if: matrix.id != 'linux'
+        if: matrix.id != 'linux' && !cancelled()
         shell: bash
         run: for s in pointer manners real; do npx electron test/app/run.js $s shots || failed=1; done; exit ${failed:-0}
       - name: Play the scenes (Linux)

@@ -7,6 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { EventEmitter } = require('events');
+const { execFileSync } = require('child_process');
 const { app, BrowserWindow, screen, desktopCapturer } = require('electron');
 const { inLog } = require('../log-picture');
 
@@ -53,6 +54,14 @@ require('../../src/main/index.js');
 
 const wait = (seconds) => new Promise((r) => setTimeout(r, seconds * 1000));
 const problems = [];
+const finish = () => {
+  console.log(problems.length ? 'FAILED\n' + [...new Set(problems)].join('\n') : 'OK');
+  process.stdout.write('', () => app.exit(problems.length ? 1 : 0)); // not before everything is written
+};
+setTimeout(() => {
+  problems.push('it took too long');
+  finish();
+}, (scene.seconds || 75) * 1000);
 const pages = (part) => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.webContents.getURL().includes(part));
 app.on('web-contents-created', (_e, c) => {
   c.on('console-message', (...a) => {
@@ -71,14 +80,15 @@ app.whenReady().then(async () => {
     problems.push(`waited ${seconds} s in vain for ${what}`);
   };
   fs.mkdirSync(out, { recursive: true });
-  const overlay = await until(() => pages('overlay.html').find((w) => w.isVisible()), 15, 'the overlay');
+  const shown = () => pages('overlay.html').find((w) => w.isVisible());
+  await until(shown, 15, 'the overlay');
   const d = screen.getPrimaryDisplay(), { width: W, height: H } = d.bounds;
   let desktop = null; // the last thing the app was told about the desktop, to draw it under the pictures
 
   // ---- what a scene can do
   const api = {
     W, H, wait, until, problems, app, fakes,
-    in: (code) => overlay.webContents.executeJavaScript(code, true),
+    in: (code) => shown().webContents.executeJavaScript(code, true),
     settings: (patch) => pages('settings/index.html')[0].webContents.executeJavaScript(`meowAPI.updateSettings(${JSON.stringify(patch)})`),
     check(ok, what) {
       console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}`);
@@ -114,6 +124,10 @@ app.whenReady().then(async () => {
     // A picture of the overlay on a plain desktop.
     async shot(title, crop) {
       const file = path.join(out, `${name}-${title}.png`);
+      if (real && process.platform === 'darwin') {
+        execFileSync('screencapture', ['-x', file], { timeout: 15000 });
+        return inLog(file);
+      }
       if (real) {
         const size = { width: W * d.scaleFactor, height: H * d.scaleFactor };
         const all = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
@@ -121,7 +135,7 @@ app.whenReady().then(async () => {
         fs.writeFileSync(file, (crop ? all[0].thumbnail.crop(crop) : all[0].thumbnail).toPNG());
         return inLog(file);
       }
-      const top = (await overlay.webContents.capturePage()).toDataURL();
+      const top = (await shown().webContents.capturePage()).toDataURL();
       const png = await painter.webContents.executeJavaScript(`paint(${JSON.stringify({ W, H, desktop, top, crop, dark: scene.dark, at: { x: api.mouse.x, y: api.mouse.y } })})`);
       fs.writeFileSync(file, Buffer.from(png.split(',')[1], 'base64'));
       inLog(file);
@@ -135,6 +149,5 @@ app.whenReady().then(async () => {
   } catch (e) {
     problems.push(String(e.stack || e));
   }
-  console.log(problems.length ? 'FAILED\n' + [...new Set(problems)].join('\n') : 'OK');
-  app.exit(problems.length ? 1 : 0);
+  finish();
 });

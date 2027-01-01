@@ -22,6 +22,9 @@
     }
   }
 
+  // Pointers of the system that say something ours cannot: they stay as they are, and nothing of ours covers them.
+  const THEIRS = new Set(['resize', 'cross', 'custom']);
+
   class PointerPet {
     // display = { x, y, width, height } of this page's screen in the coordinates of all screens; loud = this page may
     // make sounds (only one of them does, or everything would be heard once per screen)
@@ -110,7 +113,10 @@
         case 'down':
           this.moved = true;
           this.prop.press(pet && pet.facing > 0 ? 1 : -1);
-          if (pet && may.click !== false) pet.press(ev.button);
+          if (pet && may.click !== false) {
+            pet.press(ev.button);
+            if (may.drag === false && !pet.state) pet.release(ev.button); // it swats, but does not hold on (clay: see configure)
+          }
           break;
         case 'up':
           if (pet) pet.release(ev.button);
@@ -193,7 +199,7 @@
 
     draw(ctx) {
       const s = this.settings, pet = this.pet, d = this.display;
-      const overText = this.kind === 'ibeam', special = this.kind === 'resize' || this.kind === 'cross';
+      const overText = this.kind === 'ibeam', special = THEIRS.has(this.kind);
       const x = this.at.x - d.x, y = this.at.y - d.y;
       const clay = pet && pet.state; // the clay pets' own story about their prop
       const marks = s.pointerMode !== 'own' && !overText && !special;

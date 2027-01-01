@@ -138,14 +138,33 @@ static NSArray<NSValue *> *exactIcons(CGRect *bar) {
     return icons;
 }
 
+// Where the Dock is, as the window server knows it, without any permission (yabai asks it the same way). Null when this
+// macOS does not tell.
+static CGRect dockRect(void) {
+    typedef int (*Me)(void);
+    typedef CGError (*Ask)(int, CGRect *, int *);
+    static Me me;
+    static Ask ask;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        void *sky = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY);
+        if (!sky) return;
+        me = (Me)dlsym(sky, "SLSMainConnectionID");
+        ask = (Ask)dlsym(sky, "SLSGetDockRectWithReason");
+    });
+    CGRect r = CGRectZero;
+    int reason = 0;
+    return me && ask && ask(me(), &r, &reason) == kCGErrorSuccess && r.size.width > 8 && r.size.height > 8 ? r : CGRectNull;
+}
+
 // Without permission: how many icons there should be, from the Dock's settings and the programs that run.
 typedef struct {
-    int icons, lines;
+    int icons, lines, after; // after = how many come after the last line: folders and the bin
 } Tiles;
 
 static Tiles countTiles(void) {
     NSMutableSet *apps = [NSMutableSet setWithObject:@"com.apple.finder"];
-    Tiles t = {0, 1}; // one line before folders and the bin
+    Tiles t = {0, 1, 1 + (int)[dockSetting(@"persistent-others") count]}; // one line before folders and the bin
     for (NSDictionary *tile in dockSetting(@"persistent-apps")) {
         if (![tile isKindOfClass:NSDictionary.class]) continue;
         NSString *kind = tile[@"tile-type"], *id = tile[@"tile-data"][@"bundle-identifier"];
@@ -166,28 +185,33 @@ static Tiles countTiles(void) {
         }
     }
     if (more.count) t.lines++;
-    t.icons += (int)(apps.count + more.count + [dockSetting(@"persistent-others") count] + 1); // and the bin
+    t.icons += (int)(apps.count + more.count) + t.after;
     return t;
 }
 
-// tiles: nil, or what countTiles said; the width of an icon's place and of a line, in parts of the icon's size.
-static const double kPitch = 1.17, kLine = 0.35, kEnds = 0.25;
+// Places of the icons, all along the Dock. Measured on macOS 26: an icon takes `pitch`, a line 0.45 of that, and 3 points
+// are left at both ends. How long it is the window server knows; otherwise it follows from how thick it is.
+static const double kLine = 0.45, kEnd = 3, kPitchOfThick = 0.70;
 
-static CGRect workedOut(CGRect room, BOOL flat, NSMutableArray *icons) {
+static CGRect workedOut(CGRect room, BOOL flat, CGRect known, NSMutableArray *icons) {
     Tiles t = countTiles();
-    double size = [dockSetting(@"tilesize") doubleValue];
-    double thick = flat ? room.size.height : room.size.width, along = flat ? room.size.width : room.size.height;
-    if (size < 16) size = 48;
-    size = MIN(size, thick / 1.1);
-    double length = size * (t.icons * kPitch + t.lines * kLine + 2 * kEnds);
-    if (length > along - 8) { // it makes its icons smaller until they fit
-        size *= (along - 8) / length;
-        length = along - 8;
+    double along = flat ? room.size.width : room.size.height, thick = flat ? room.size.height : room.size.width, tiles = t.icons + t.lines * kLine;
+    double length, from, pitch;
+    CGRect told = CGRectIntersection(known, CGRectInset(room, -12, -12));
+    double toldLength = CGRectIsNull(told) ? 0 : flat ? told.size.width : told.size.height;
+    if (toldLength > thick && toldLength < along - 8) {
+        length = toldLength;
+        from = flat ? told.origin.x : told.origin.y;
+        pitch = (length - 2 * kEnd) / tiles;
+    } else {
+        pitch = thick * kPitchOfThick;
+        length = MIN(along - 70, pitch * tiles + 2 * kEnd);
+        pitch = (length - 2 * kEnd) / tiles;
+        from = (flat ? CGRectGetMidX(room) : CGRectGetMidY(room)) - length / 2;
     }
-    double from = (flat ? CGRectGetMidX(room) : CGRectGetMidY(room)) - length / 2, step = size * kPitch;
     for (int i = 0; i < t.icons; i++) {
-        double at = from + size * kEnds + i * step + (i == t.icons - 1 ? t.lines * size * kLine : 0);
-        [icons addObject:[NSValue valueWithRect:flat ? NSMakeRect(at, room.origin.y, step, thick) : NSMakeRect(room.origin.x, at, thick, step)]];
+        double at = from + kEnd + i * pitch + (i >= t.icons - t.after ? t.lines * pitch * kLine : 0);
+        [icons addObject:[NSValue valueWithRect:flat ? NSMakeRect(at, room.origin.y, pitch, thick) : NSMakeRect(room.origin.x, at, thick, pitch)]];
     }
     return flat ? CGRectMake(from, room.origin.y, length, thick) : CGRectMake(room.origin.x, from, thick, length);
 }
@@ -229,7 +253,7 @@ static void sayDesk(const Look *look) {
                 gExact = list.count > 0;
                 if (!gExact) {
                     NSMutableArray *guess = [NSMutableArray array];
-                    b = workedOut(room, flat, guess);
+                    b = workedOut(room, flat, dockRect(), guess);
                     list = guess;
                 }
                 NSMutableArray *said = [NSMutableArray array];
@@ -369,19 +393,32 @@ void deskSelfTest(void) {
     for (NSString *k in @[ @"orientation", @"autohide", @"tilesize", @"magnification", @"largesize", @"show-recents" ])
         printf("      dock %s = %s\n", k.UTF8String, [[dockSetting(k) description] ?: @"-" UTF8String]);
     Tiles t = countTiles();
-    printf("      dock should have %d icons and %d lines\n", t.icons, t.lines);
+    CGRect known = dockRect(), real = CGRectNull;
+    NSArray<NSValue *> *icons = exactIcons(&real);
+    printf("      the Dock should have %d icons and %d lines\n", t.icons, t.lines);
+    printf("      the window server says it is at %s\n", CGRectIsNull(known) ? "(nothing)" : place(known).UTF8String);
+    printf("      the Dock itself says %s, %d icons\n", icons ? place(real).UTF8String : "(not allowed)", (int)icons.count);
+    BOOL flat = ![dockSetting(@"orientation") isEqual:@"left"] && ![dockSetting(@"orientation") isEqual:@"right"];
     for (NSScreen *s in NSScreen.screens) {
         CGRect at = flipped(s.frame), work = flipped(s.visibleFrame);
-        NSMutableArray *guess = [NSMutableArray array];
-        CGRect bar = workedOut(CGRectMake(at.origin.x, CGRectGetMaxY(work), at.size.width, MAX(1, CGRectGetMaxY(at) - CGRectGetMaxY(work))), YES, guess);
-        printf("      screen %s work %s worked out %s\n", place(at).UTF8String, place(work).UTF8String, place(bar).UTF8String);
+        printf("      screen %s work %s\n", place(at).UTF8String, place(work).UTF8String);
+        CGRect room = flat ? CGRectMake(at.origin.x, CGRectGetMaxY(work), at.size.width, CGRectGetMaxY(at) - CGRectGetMaxY(work))
+                    : work.origin.x > at.origin.x + 8 ? CGRectMake(at.origin.x, work.origin.y, work.origin.x - at.origin.x, work.size.height)
+                                                      : CGRectMake(CGRectGetMaxX(work), work.origin.y, CGRectGetMaxX(at) - CGRectGetMaxX(work), work.size.height);
+        if (MIN(room.size.width, room.size.height) < 8) continue;
+        for (int blind = 0; blind < 2; blind++) { // with and without the window server's help
+            NSMutableArray<NSValue *> *guess = [NSMutableArray array];
+            CGRect bar = workedOut(room, flat, blind ? CGRectNull : known, guess);
+            double worst = 0;
+            for (NSUInteger i = 0; i < MIN(icons.count, guess.count); i++) {
+                NSRect a = icons[i].rectValue, b = guess[i].rectValue;
+                worst = MAX(worst, flat ? fabs(NSMidX(a) - NSMidX(b)) : fabs(NSMidY(a) - NSMidY(b)));
+            }
+            printf("      %s: %s, icons up to %.0f points off\n", blind ? "worked out blindly" : "worked out", place(bar).UTF8String, icons.count ? worst : -1);
+        }
     }
-    CGRect real = CGRectNull;
-    NSArray<NSValue *> *icons = exactIcons(&real);
-    printf("      the Dock itself says: %s, %d icons\n", icons ? place(real).UTF8String : "(not allowed)", (int)icons.count);
-    for (NSValue *v in icons) printf("        %s\n", place(NSRectToCGRect(v.rectValue)).UTF8String);
-    for (const char **n = (const char *[]){"CoreDockGetRect", "CoreDockGetContainerRect", "CoreDockGetTileSize", "CoreDockGetOrientationAndPinning", "CoreDockGetAutoHideEnabled", NULL}; *n; n++)
-        printf("      %s: %s\n", *n, dlsym(RTLD_DEFAULT, *n) ? "there" : "missing");
+    for (NSValue *v in icons) printf("%s%s", v == icons.firstObject ? "        " : " ", place(NSRectToCGRect(v.rectValue)).UTF8String);
+    if (icons.count) printf("\n");
     printf("      something plays: %s\n", somethingPlays() ? "yes" : "no");
     sayDesk(&look);
     sayWindows(&look);

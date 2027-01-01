@@ -206,9 +206,9 @@ pub extern "C" fn ball_picture(who: u32, w: u32, h: u32, ox: f32, oy: f32) -> *c
 }
 /// The dog at a chosen moment of a chosen clip, for pictures in the settings and for tests.
 #[no_mangle]
-pub extern "C" fn pose_picture(clip: u32, t: f32, yaw: f32, w: u32, h: u32, ox: f32, oy: f32, scale: f32) -> *const u8 {
+pub extern "C" fn pose_picture(clip: u32, t: f32, yaw: f32, w: u32, h: u32, ox: f32, oy: f32, scale: f32, style: u32) -> *const u8 {
     let pen = home().pen.get_or_insert_with(|| Box::new(RigRenderer::new()));
-    pen.set_style(RenderStyle::Soft3d);
+    pen.set_style(if style == 1 { RenderStyle::LineArt } else { RenderStyle::Soft3d });
     let Some(p) = paper(w, h) else { return std::ptr::null() };
     let pet = PetId::Schnauzer;
     let mut pose = pose::sample_clip_for(pet, dog::CLIPS[clip as usize % dog::CLIPS.len()], t, yaw);

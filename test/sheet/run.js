@@ -36,6 +36,7 @@ app.whenReady().then(async () => {
       })()`);
       console.log(JSON.stringify({ ...r, gpu, out }, null, 1));
       inLog(out);
+      await new Promise((done) => process.stdout.write('', done));
       if (r.problems.length) fail(`${r.problems.length} problems`);
       else app.exit(0);
       return;

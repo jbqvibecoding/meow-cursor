@@ -30,10 +30,18 @@ class Overlays {
     Object.assign(this, { inScreenshots, onShown, all: [] });
   }
 
+  // One for every screen. A screen that is still the same keeps its window: the system reports a change as soon as the Dock
+  // gets another icon, and the pets should not start anew because of that.
   build() {
-    this.destroy();
-    const primary = screen.getPrimaryDisplay().id;
-    for (const d of screen.getAllDisplays()) this.all.push(this.open(d, d.id === primary));
+    const primary = screen.getPrimaryDisplay().id, kept = [];
+    const key = (d, isPrimary) => JSON.stringify([d.id, d.bounds, d.scaleFactor, d.rotation, isPrimary]);
+    for (const d of screen.getAllDisplays()) {
+      const same = this.alive().find((o) => o.key === key(d, d.id === primary));
+      if (same) kept.push(Object.assign(same, { display: d }));
+      else kept.push(Object.assign(this.open(d, d.id === primary), { key: key(d, d.id === primary) }));
+    }
+    for (const o of this.alive()) if (!kept.includes(o)) o.win.destroy();
+    this.all = kept;
   }
 
   open(display, isPrimary) {

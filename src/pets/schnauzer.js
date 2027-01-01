@@ -152,7 +152,7 @@
     make: (spec, options) => new SchnauzerPet(spec, options),
     portrait(spec, options) {
       const k = (options.dpr || 1) * (options.scale || 1) * UNIT, w = Math.ceil(W * k), h = Math.ceil(H * k);
-      const at = wasm.pose_picture(3, 0.8, -0.6, w, h, OX * k, OY * k, k);
+      const at = wasm.pose_picture(3, 0.8, -0.6, w, h, OX * k, OY * k, k, options.style && options.style.presetId === 'line' ? 1 : 0);
       const holder = { sheet: Pets.Pet.prototype.sheet };
       return { canvas: Pets.putPixels(holder, wasm.memory, at, w, h), w, h, ox: OX * k, oy: OY * k };
     }
