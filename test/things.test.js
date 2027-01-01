@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { dice } = require('./load');
-const { world, sound, rect, card, W, H, MAC } = require('./dock-world');
+const { world, sound, rect, card, W, H, MAC, IDS } = require('./dock-world');
 
 const win = (id, x, y, width, height) => ({ ...rect(x, y, width, height), id, solid: true });
 const alone = { friends: false, music: false };
@@ -357,6 +357,67 @@ test('the bowl is filled at the set time, and they eat from it', async () => {
   assert.equal(what, 'toys');
   assert.ok(Math.abs(more.bowl.at - home.bowl.at) < 0.001, 'its place is remembered');
   w.free();
+});
+
+test('the one it is filled for comes to the bowl from wherever it is', async () => {
+  for (const where of ['asleep', 'window', 'ground']) {
+    const w = await world(['corgi', 'duck', 'puwpet:orange'], { dock: { ...alone, toys: TOYS({ bowl: { on: true, at: 0.2, times: [] } }) } }), [dog, duck, cat] = w.residents;
+    w.hear({ kind: 'windows', windows: [win(4, 700, 640, 500, 170)] });
+    w.run(5);
+    if (where === 'asleep') {
+      w.put(cat, 1000);
+      cat.mind.begin(cat.mind.nap(1e4), 'nap');
+      w.until(() => cat.asleep, 12, 'it sleeps');
+    } else {
+      cat.jump(0, 0);
+      Object.assign(cat, where === 'window' ? { x: 900, y: 560 } : { x: 1300, y: 800 });
+      w.until(() => cat.mode === 'floor' && cat.floor.kind === where, 5, `it stands on the ${where}`);
+    }
+    for (const r of [dog, duck]) r.mind.begin(r.mind.rest(20), 'rest');
+    w.hear({ kind: 'play', what: 'feed', index: 2 });
+    w.run(0.1);
+    assert.ok(cat.mind.doing === 'dine' && [dog, duck].filter((r) => r.mind.doing === 'dine').length === 1, 'there is room for it and one more');
+    w.until(() => cat.mind.hunger < 0.7, 20, `from there (${where}) it comes and eats`);
+    w.run(20, () => sound(w));
+    w.free();
+  }
+  const w = await world(['tabby'], { dock: { ...alone, toys: TOYS({ bowl: { on: true, at: 0.2, times: [] } }) } }), [cat] = w.residents;
+  w.run(5);
+  cat.mind.begin(cat.mind.nap(1e4), 'nap');
+  w.until(() => cat.asleep, 12, 'it sleeps');
+  w.hear({ kind: 'play', what: 'feed' });
+  w.until(() => cat.mind.hunger < 0.7, 20, 'out of the menu of the tray it is for anybody');
+  w.free();
+});
+
+test('a hand that comes to one stops it, a pointer that only rests in its way does not', async () => {
+  for (const id of IDS) {
+    const w = await world([id], { dock: { ...alone, toys: TOYS({ bowl: { on: true, at: 0.1, times: [] } }) } }), [r] = w.residents;
+    const eats = (what) => {
+      w.hear({ kind: 'play', what: 'feed', index: 0 });
+      w.until(() => r.mind.hunger < 0.8, 12, what);
+    };
+    w.run(5);
+    w.pointerTo(700, r.floor.y - r.tall * 0.5);
+    w.run(1);
+    w.put(r, 950);
+    eats('it runs past the pointer to the bowl');
+
+    // Not too fast, or it would be startled.
+    const touch = (side) => w.until(() => {
+      const p = w.pointer, dx = r.x + side - p.x, dy = r.y - r.tall * 0.5 - p.y, k = Math.min(1, 12 / Math.hypot(dx, dy));
+      w.pointerTo(p.x + dx * k, p.y + dy * k);
+      return r.mind.doing === 'attend';
+    }, 6, 'it notices the hand');
+    touch(0);
+    w.run(8);
+    assert.equal(r.mind.doing, 'attend', `${id} waits for more`);
+    w.until(() => r.mind.doing !== 'attend', 10, 'the hand has fallen asleep, and it lives on');
+    touch(6);
+    w.run(1);
+    eats('called, it leaves the hand');
+    w.free();
+  }
 });
 
 test('at bedtime one goes to bed and stays there till the morning', async () => {

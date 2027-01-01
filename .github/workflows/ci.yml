@@ -1,5 +1,4 @@
-# Every push is compiled, tested, packed, installed and started on real Windows, macOS and Linux desktops. The packages are kept
-# with the run for three months, the pictures the tests take for two weeks.
+# Every push is tested and packed for Windows, macOS and Linux (app.yml).
 name: CI
 
 on:
@@ -10,11 +9,6 @@ on:
 
 permissions:
   contents: read
-  actions: read # to see which packages are there already
-
-env:
-  # "[pictures]" in the commit message prints them into the log too (test/log-picture.js turns them back).
-  PICTURES_IN_LOG: ${{ contains(github.event.head_commit.message, '[pictures]') && '1' || '' }}
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -23,121 +17,19 @@ concurrency:
 jobs:
   app:
     name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    env:
-      NO_PLUSH: ${{ matrix.no_plush }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: Windows, os: windows-latest, id: win }
-          - { name: macOS, os: macos-latest, id: mac }
-          # A virtual machine without a graphics card: clay pets have to take the place of the plush ones.
-          - { name: macOS on Intel, os: macos-15-intel, id: mac, also: -intel, no_plush: 1 }
+          # A Mac with an Intel chip: there is always one free. Those with an Apple chip have a workflow of their own (apple.yml).
+          - { name: macOS, os: macos-15-intel, id: mac, no_plush: '1' }
           - { name: Linux, os: ubuntu-latest, id: linux }
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          cache: npm
-      - name: Linux headers and a virtual screen
-        if: matrix.id == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libx11-dev libxi-dev libxfixes-dev xvfb
-      - run: npm ci
-      - name: Compile the native helper
-        run: npm run build:hook
-      - name: What the helper can do here
-        if: matrix.id != 'linux'
-        run: ./native/bin/${{ matrix.id }}-hook --selftest
-      - name: Work out the Dock in several sizes
-        if: matrix.id == 'mac' && !cancelled() && contains(github.event.head_commit.message, '[dock]')
-        run: ./test/dock-sizes.sh
-      - name: Tests
-        if: ${{ !cancelled() }}
-        run: npm test
-
-      - name: Draw all 36 pets (Windows, macOS)
-        if: matrix.id != 'linux' && !cancelled()
-        run: npx electron test/sheet/run.js shots/pets.png
-      - name: Draw all 36 pets (Linux)
-        if: matrix.id == 'linux'
-        env:
-          SOFTWARE_GL: 1
-        run: xvfb-run -a npx electron --no-sandbox test/sheet/run.js shots/pets.png
-
-      # The app itself, with a mouse and a desktop that are only told to it, and then with the real ones.
-      - name: Play the scenes (Windows, macOS)
-        if: matrix.id != 'linux' && !cancelled()
-        shell: bash
-        run: for s in pointer manners dock things play desktop days real real-hand; do npx electron test/app/run.js $s shots || failed=1; done; exit ${failed:-0}
-      - name: Play the scenes (Linux)
-        if: matrix.id == 'linux'
-        env:
-          SOFTWARE_GL: 1
-        run: for s in pointer manners dock things play desktop days; do xvfb-run -a -s '-screen 0 1280x720x24' npx electron --no-sandbox test/app/run.js $s shots || failed=1; done; exit ${failed:-0}
-
-      - name: Measure what it takes
-        continue-on-error: true
-        if: matrix.id != 'linux' && !cancelled() && contains(github.event.head_commit.message, '[cost]')
-        run: npx electron test/app/run.js real-cost shots
-
-      # Packed even if something above has gone wrong, but only kept if nothing has.
-      - name: Pack it
-        if: ${{ !cancelled() }}
-        run: npx electron-builder --config electron-builder.config.js --${{ matrix.id }} --publish never
-      - name: Install, start, close and remove what was packed (Windows, macOS)
-        if: matrix.id != 'linux' && !cancelled()
-        run: npx electron test/packaged.js dist shots
-      - name: Start and close what was packed (Linux)
-        if: matrix.id == 'linux' && !cancelled()
-        run: xvfb-run -a -s '-screen 0 1280x720x24' npx electron --no-sandbox test/packaged.js dist shots
-      - name: The same without the animals that may not be sold (Linux)
-        if: matrix.id == 'linux' && !cancelled()
-        env:
-          PACKS: mit
-        run: |
-          npx electron-builder --config electron-builder.config.js --linux dir --publish never -c.directories.output=dist-mit
-          xvfb-run -a -s '-screen 0 1280x720x24' npx electron --no-sandbox test/packaged.js dist-mit shots/mit
-
-      - name: Keep the pictures
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: shots-${{ matrix.id }}${{ matrix.also }}
-          path: shots
-          if-no-files-found: ignore
-          retention-days: 14
-      # Each file by itself and not zipped: one takes the one for one's own computer.
-      - if: matrix.id == 'win'
-        uses: actions/upload-artifact@v7
-        with: { path: dist/*-Windows-Setup.exe, archive: false, retention-days: 90 }
-      - if: matrix.id == 'win'
-        uses: actions/upload-artifact@v7
-        with: { path: dist/*-Windows-Portable.exe, archive: false, retention-days: 90 }
-      # Both Macs pack for both chips. Each keeps the one that it could start as it is, and the other one too unless it is there
-      # already: on some days no Mac with an Apple chip is free.
-      - if: matrix.id == 'mac'
-        uses: actions/upload-artifact@v7
-        with: { path: "dist/*-macOS-${{ matrix.also && 'x64' || 'arm64' }}.dmg", archive: false, overwrite: true, retention-days: 90 }
-      - name: Is the one for the other chip there?
-        if: matrix.id == 'mac'
-        id: other
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CHIP: ${{ matrix.also && 'arm64' || 'x64' }}
-        run: |
-          echo "chip=$CHIP" >> "$GITHUB_OUTPUT"
-          echo "there=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq "any(.artifacts[]; .name | endswith(\"-macOS-$CHIP.dmg\"))")" >> "$GITHUB_OUTPUT"
-      - if: matrix.id == 'mac' && steps.other.outputs.there != 'true'
-        uses: actions/upload-artifact@v7
-        with: { path: "dist/*-macOS-${{ steps.other.outputs.chip }}.dmg", archive: false, overwrite: true, retention-days: 90 }
-      - if: matrix.id == 'linux'
-        uses: actions/upload-artifact@v7
-        with: { path: dist/*.AppImage, archive: false, retention-days: 90 }
+    uses: ./.github/workflows/app.yml
+    with:
+      os: ${{ matrix.os }}
+      id: ${{ matrix.id }}
+      no_plush: ${{ matrix.no_plush }}
 
   # "[long]" in the commit message: five pets live on for half an hour. Does the app take more and more memory?
   long:

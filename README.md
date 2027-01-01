@@ -54,7 +54,7 @@
 | | `…-Windows-Portable.exe` | 不安装，直接运行；每次启动要先解压，约 10 秒 |
 | macOS 13 以上 | `…-macOS-arm64.dmg` | Apple 芯片（M1 及以后） |
 | | `…-macOS-x64.dmg` | Intel 芯片 |
-| Linux | `…-Linux-x86_64.AppImage` | 只有指针宠物，没有 Dock 宠物 |
+| Linux | `…-Linux-x86_64.AppImage` 或 `…-Linux-amd64.deb` | 只有指针宠物，没有 Dock 宠物 |
 
 **第一次打开会被系统拦下来**，因为没有买开发者证书：
 
@@ -80,7 +80,7 @@
 - Mac 那台每秒只画得出约 30 张（Windows 那台约 60 张），3D 毛绒宠物它画不了，由相像的软陶宠物代替。
 - Apple 芯片的 Mac（M1 虚拟机）每秒画得出 60 张，毛绒宠物也正常：指针宠物一直在动时占 33%，Dock 上 5 只占 58%，它们睡着时占 19%。那里的内存还没有用同样的方法量过。
 - 系统自己把窗口拼成画面也要花时间，表里没有算进去：宠物在动时，Windows 那台多用 2%～18%，Mac 那台多用 7%～12%。
-- 一直开着不会越占越多：Windows 上 5 只连续跑 30 分钟，内存从 178 MB 降到 75 MB 左右，之后不再变化。
+- 一直开着不会越占越多。5 只连续跑 30 分钟：Windows 从约 180 MB 降到 76 MB 左右，之后不再变化；Mac 一直在 240～320 MB 之间来回，最后 10 分钟的平均值和最初 10 分钟一样。
 
 ## 权限和隐私
 
@@ -103,7 +103,7 @@ npm run build:hook   # 编译这个系统的小助手（鼠标、窗口、Dock�
 npm start
 ```
 
-打包：`npm run build:win`、`npm run build:mac` 或 `npm run build:linux`，结果在 `dist/`。测试：`npm test`。
+打包：`npm run build:win`、`npm run build:mac` 或 `npm run build:linux`，结果在 `dist/`。测试：`npm test`。推送一个 `v` 开头的标签（比如 `v3.0.0`），GitHub 会自己测试、打包，并发布成带安装包的 Release。
 
 ## 代码来自哪里
 

@@ -324,11 +324,7 @@
         away = false;
       };
       try {
-        yield* mind.until(() => b.mode === 'floor', 3); // it may be in the middle of a leap
-        if (b.inside) yield* w.part('Home').getUp(mind);
-        else if (b.asleep) yield* mind.wakeUp();
-        mind.sign('bang');
-        for (let k = 0; k < 2 && b.mode === 'floor' && b.floor !== w.floors[0]; k++) yield* b.floor.kind === 'window' ? w.part('Windows').down(mind) : mind.goHome();
+        yield* mind.come();
         yield* mind.go(m.at[i], true);
         yield* mind.face(Math.sign((n - 1) / 2 - i));
         here();

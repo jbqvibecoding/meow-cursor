@@ -54,7 +54,7 @@ Open [Actions](https://github.com/jbqvibecoding/meow-cursor/actions/workflows/ci
 | | `…-Windows-Portable.exe` | Runs without being installed, but unpacks itself at every start, which takes about 10 seconds |
 | macOS 13 or later | `…-macOS-arm64.dmg` | Apple chips (M1 and later) |
 | | `…-macOS-x64.dmg` | Intel |
-| Linux | `…-Linux-x86_64.AppImage` | The pet on the pointer only, none on the Dock |
+| Linux | `…-Linux-x86_64.AppImage` or `…-Linux-amd64.deb` | The pet on the pointer only, none on the Dock |
 
 **Your system stops it the first time**, because there is no paid developer certificate:
 
@@ -80,7 +80,7 @@ Measured on real Windows and macOS desktops at GitHub, a few seconds for each li
 - The Mac only manages about 30 pictures a second (the Windows machine about 60), and it cannot draw the 3D plush pets: similar clay ones took their place.
 - A Mac with an Apple chip (a virtual M1) manages 60 pictures a second, plush pets included: 33% for the pet on the pointer while it keeps moving, 58% for 5 on the Dock, 19% while they sleep. Its memory has not been measured in the same way yet.
 - The system itself puts all windows on the screen, and that is not in the table: while pets move it takes 2–18% more on the Windows machine and 7–12% more on the Mac.
-- It does not take more and more: with 5 pets on Windows for 30 minutes the memory went down from 178 MB to about 75 MB and then stayed there.
+- It does not take more and more. With 5 pets for 30 minutes, Windows went down from about 180 MB to 76 MB and stayed there; the Mac moved between 240 and 320 MB all the time, and its last ten minutes took as much on average as the first ten.
 
 ## Permissions and privacy
 
@@ -103,7 +103,7 @@ npm run build:hook   # compiles this system's helper (mouse, windows, Dock)
 npm start
 ```
 
-To make a package: `npm run build:win`, `npm run build:mac` or `npm run build:linux`; it ends up in `dist/`. Tests: `npm test`.
+To make a package: `npm run build:win`, `npm run build:mac` or `npm run build:linux`; it ends up in `dist/`. Tests: `npm test`. Push a tag that begins with `v`, such as `v3.0.0`, and GitHub tests and packs everything and publishes it as a release.
 
 ## Whose code this is
 

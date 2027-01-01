@@ -14,7 +14,7 @@ function thingsMenu(lend, index) {
       label: say('feed'),
       click: () => {
         if (!toys.bowl.on) set({ bowl: { on: true } });
-        lend.play('feed');
+        lend.play('feed', index);
       }
     },
     { label: say('play'), submenu: Object.entries(say('plays')).map(([what, label]) => ({ label, click: () => lend.play(what, index) })) },

@@ -31,8 +31,8 @@ module.exports = async (api) => {
 
   choose('添粮');
   await until(() => toys('home.bowl.level > 0.9'), 4, 'the bowl to be full');
-  await until(async () => (await pets()).some((p) => p.doing === 'dine'), 8, 'somebody to eat');
-  await wait(2);
+  check((await cat()).doing === 'dine', 'the one whose menu it was goes to the bowl');
+  await until(() => toys('home.bowl.level < 0.9'), 20, 'somebody to eat');
   await shot('bowl', low);
 
   await mouse.go(W / 2, H - 190, 0.2);

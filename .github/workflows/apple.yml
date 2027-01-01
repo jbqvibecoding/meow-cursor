@@ -1,0 +1,22 @@
+# The same as in CI on a Mac with an Apple chip. It stands by itself because on some days GitHub has none free: then it is
+# cancelled after a quarter of an hour, and that says nothing about the app.
+name: Apple chips
+
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: macOS
+    uses: ./.github/workflows/app.yml
+    with: { os: macos-latest, id: mac }

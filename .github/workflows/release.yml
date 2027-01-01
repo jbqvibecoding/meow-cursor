@@ -1,113 +1,50 @@
-name: Build & Release (Windows / macOS / Linux)
+# A tag like v3.0.0 becomes a release with the packages for every system. Started by hand without a tag it does everything but the
+# last step, to see whether it would work; with a tag it puts them into the release of that tag.
+name: Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Optional existing GitHub Release tag to attach built binaries (e.g. v2.3.0)'
-        required: false
+        description: 'Tag of the release that gets the packages (e.g. v3.0.0)'
         default: ''
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build:
-    name: Build ${{ matrix.label }}
-    runs-on: ${{ matrix.os }}
+  app:
+    name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - label: Windows (x64 Portable EXE)
-            os: windows-latest
-            platform: win
-          - label: macOS (Apple Silicon & Intel DMG/ZIP)
-            os: macos-latest
-            platform: mac
-          - label: Linux (x64 AppImage & DEB)
-            os: ubuntu-latest
-            platform: linux
+          - { name: Windows, os: windows-latest, id: win }
+          - { name: macOS, os: macos-15-intel, id: mac, no_plush: '1' }
+          - { name: Linux, os: ubuntu-latest, id: linux }
+    uses: ./.github/workflows/app.yml
+    with:
+      os: ${{ matrix.os }}
+      id: ${{ matrix.id }}
+      no_plush: ${{ matrix.no_plush }}
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'npm'
-
-      - name: Install Linux X11 development headers
-        if: matrix.platform == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libx11-dev libxi-dev libxfixes-dev
-
-      - name: Install npm dependencies
-        run: npm ci || npm install
-
-      - name: Build native hook & icons
-        run: |
-          npm run build:hook
-          npm run build:icon
-
-      - name: Package Windows Portable EXE
-        if: matrix.platform == 'win'
-        run: npx electron-builder --win portable --publish never
-
-      - name: Package macOS DMG & ZIP (arm64 + x64)
-        if: matrix.platform == 'mac'
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --mac --arm64 --x64 --publish never
-
-      - name: Package Linux AppImage & DEB (x64)
-        if: matrix.platform == 'linux'
-        run: npx electron-builder --linux --x64 --publish never
-
-      - name: Collect distributable artifacts
-        shell: bash
-        run: |
-          mkdir -p release-assets
-          shopt -s nullglob
-          for f in dist/*.exe dist/*.dmg dist/*.zip dist/*.AppImage dist/*.deb; do
-            cp "$f" release-assets/
-          done
-          ls -lh release-assets/
-
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: meowcursor-${{ matrix.platform }}
-          path: release-assets/*
-
-  publish-release:
-    name: Publish GitHub Release Assets
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+  release:
+    name: Release
+    needs: app
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - name: Download all OS artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: all-assets
-          merge-multiple: true
-
-      - name: List release assets
-        run: ls -lh all-assets/
-
-      - name: Upload assets to GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.tag }}
+      - uses: actions/download-artifact@v8
+        with: { pattern: 'MeowCursor-*', path: packages, merge-multiple: true }
+      - run: ls -l packages
+      - if: env.TAG != ''
         run: |
-          if gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" all-assets/* --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "$TAG_NAME" all-assets/* --repo "$GITHUB_REPOSITORY" --title "MeowCursor $TAG_NAME" --generate-notes
-          fi
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "MeowCursor $TAG" --generate-notes
+          gh release upload "$TAG" packages/* --clobber

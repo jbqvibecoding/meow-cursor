@@ -18,7 +18,7 @@
       this.keen = t.keen == null ? 0.7 : t.keen; // how readily it goes after things
       this.slow = t.slow == null ? 0.2 : t.slow; // seconds it thinks first
       this.lazy = !!t.lazy;
-      this.hoverFor = 0; // the pointer has been on it for so many seconds
+      this.hoverFor = 0; // a hand has been on it for so many seconds
       this.sinceHover = Infinity;
       this.strokes = 0; // pixels a hand has moved over it lately
       this.loved = 0; // seconds of being stroked
@@ -62,6 +62,7 @@
       }
       this.plan = plan;
       this.doing = name;
+      if (!HELD.has(name)) this.hoverFor = 0; // it may go, even if the hand stays where it is
     }
     step(dt) {
       this.dt = dt;
@@ -78,7 +79,8 @@
 
     feel(dt) {
       const b = this.body, w = this.world, p = w.pointer;
-      const over = b.mode === 'floor' && w.over === b;
+      // A hand that comes to it, until that has been still for long. A pointer that only rests in its way does not stop it.
+      const over = b.mode === 'floor' && w.over === b && p.idle < (this.hoverFor ? 12 : 0.3);
       this.hoverFor = over ? this.hoverFor + dt : 0;
       this.sinceHover = over ? 0 : this.sinceHover + dt;
       this.strokes *= Math.exp(-1.5 * dt);
@@ -298,6 +300,15 @@
       b.leap(edge + side * (b.half + 14), bar.y, 26 * this.world.scale);
       yield* this.until(() => b.mode === 'floor', 3);
       yield* this.wait(0.3);
+    }
+    // Somebody calls: it gets up, climbs out of its bed or down from a window, and comes back onto the Dock.
+    *come() {
+      const b = this.body, w = this.world;
+      yield* this.until(() => b.mode === 'floor', 3); // it may be in the middle of a leap
+      if (b.inside) yield* w.part('Home').getUp(this);
+      else if (b.asleep) yield* this.wakeUp();
+      this.sign('bang');
+      for (let k = 0; k < 2 && b.mode === 'floor' && b.floor !== w.floors[0]; k++) yield* b.floor.kind === 'window' ? w.part('Windows').down(this) : this.goHome();
     }
     // Something to do with one of the icons under it.
     *visit(icon) {

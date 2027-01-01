@@ -1,4 +1,5 @@
-// How the app is packed for each system.
+// How the app is packed for each system. electron-builder finds this file by its name. (It must not end in .js: Windows would run
+// that instead of the tool of the same name.)
 //   PACKS=mit  leaves out what may not be sold, which is dotkin's animals. The app works the same with 29 pets.
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -54,8 +55,8 @@ module.exports = {
     icon: 'build/icons',
     category: 'Utility',
     maintainer: 'MeowCursor contributors <https://github.com/jbqvibecoding/meow-cursor>',
+    description: 'A pet on your mouse pointer. Free, open source, offline.',
     extraResources: helper('linux-hook'),
-    desktop: { entry: { Name: 'MeowCursor', Comment: 'A pet on your pointer', Categories: 'Utility;' } },
     target: [
       { target: 'AppImage', arch: ['x64'] },
       { target: 'deb', arch: ['x64'] }

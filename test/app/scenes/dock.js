@@ -25,12 +25,13 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings,
   await settings({ dock: { pets: [card('puwpet:orange')] } });
   await until(async () => (await pets()).length === 1, 5, 'the others to go');
   const cat = async () => (await pets())[0];
-  // The hand goes where it is until it has noticed: it may walk away below the hand.
+  // The hand goes where it is until it has noticed: it may walk away below the hand. And no hand is ever quite still.
+  let side = 2;
   const reach = () =>
     until(
       async () => {
         const p = await cat();
-        await mouse.go(p.x, p.y - p.tall * 0.6, 0.15);
+        await mouse.go(p.x + (side = -side), p.y - p.tall * 0.6, 0.15);
         await wait(0.25);
         return grip() && grip().isVisible() && (await cat()).doing === 'attend' && page('!!overlay.dock.over');
       },

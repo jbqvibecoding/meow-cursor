@@ -3,6 +3,8 @@
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 class DockPets {
+  static waits = 3000; // milliseconds, for the helper to say where the Dock is
+
   // patch(change) changes the settings; menu({ index, name }, rect) opens the menu of a pet beside that place.
   constructor({ desk, overlays, mouse, grip, settings, patch, menu }) {
     Object.assign(this, { desk, overlays, mouse, grip, settings, patch, menu });
@@ -94,7 +96,7 @@ class DockPets {
         this.track();
         for (const kind of ['screens', 'windows', 'sound']) this.tell(from, kind);
         // They wait a moment for it, or they would come down beside the Dock. If nothing is heard they come all the same.
-        if (this.early) setTimeout(() => this.early && this.desk.emit('change', 'screens'), 3000);
+        if (this.early) setTimeout(() => this.early && this.desk.emit('change', 'screens'), DockPets.waits);
         return this.settle();
       case 'grip':
         return this.grip.ask(from, more);

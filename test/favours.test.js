@@ -135,11 +135,11 @@ test('in a quiet hour everybody sleeps and nobody makes a sound', async () => {
     }
   }, 1 / 30);
   assert.ok(awake / all < 0.15, `${Math.round((100 * awake) / all)} % of the time somebody is up`);
-  // A hand may still stroke one.
-  const [cat] = w.residents;
+  // A hand may still stroke one: whoever lies in front.
+  const front = w.residents.find((r) => w.under(r.x, r.y - 20) === r);
   w.until(() => {
-    w.pointerTo(cat.x + (Math.floor(w.time * 8) % 2 ? 8 : -8), cat.y - 20);
-    return cat.mind.loved > 1;
+    w.pointerTo(front.x + (Math.floor(w.time * 8) % 2 ? 8 : -8), front.y - 20);
+    return front.mind.loved > 1;
   }, 20, 'it is stroked');
   assert.deepEqual(heard, []);
   w.pointerTo(20, 20);
@@ -167,6 +167,18 @@ test('hidden means that nothing is drawn and nothing can be touched', async () =
   w.event({ type: 'hidden', on: false });
   w.run(1);
   assert.ok(w.pets().length === 2 && Math.abs(cat.x - at) < 60, 'they are where they were');
+
+  // In the middle of something: it stands still meanwhile, and the page has nothing to do. Then it goes on.
+  w.hear({ kind: 'play', what: 'mouse' });
+  w.hear({ kind: 'play', what: 'treat', index: 1 });
+  const toys = w.part('Toys');
+  w.until(() => toys.mouse.floor && toys.treats[0].eater, 20, 'a mouse runs, somebody eats');
+  assert.equal(w.patience(), 0);
+  w.event({ type: 'hidden', on: true });
+  w.run(1);
+  assert.equal(w.patience(), 0.25);
+  w.event({ type: 'hidden', on: false });
+  w.until(() => !toys.treats.length && !toys.mouse, 80, 'it is eaten, and the mouse has run down');
   w.free();
 });
 
@@ -278,7 +290,7 @@ test('the menus say and do what the settings are', () => {
   find(menu(), '添粮').click();
   const plays = find(menu(), '逗它玩').submenu;
   for (const what of ['逗猫棒', '红点', '发条老鼠', '蝴蝶']) find(plays, what).click();
-  assert.deepEqual(done.splice(0), [['treat', 2], ['herb', 2], ['feed'], ['wand', 2], ['dot', 2], ['mouse', 2], ['butterfly', 2]]);
+  assert.deepEqual(done.splice(0), [['treat', 2], ['herb', 2], ['feed', 2], ['wand', 2], ['dot', 2], ['mouse', 2], ['butterfly', 2]]);
   assert.equal(find(menu(), '开大会').enabled, false, 'not for one alone');
   s.dock.pets.push({ id: 'duck' });
   find(menu(), '开大会').click();

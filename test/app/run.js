@@ -57,6 +57,8 @@ if (!real) {
   }
   FakeHelper.canDesk = true;
   require('../../src/main/hook').Helper = FakeHelper;
+  // The scene says where the Dock is as soon as the page is there. On a slow computer that takes longer than they wait for it.
+  require('../../src/main/dockPets').DockPets.waits = 60000;
 }
 if (scene.before) app.whenReady().then(scene.before); // runs before the app is ready in its turn
 require('../../src/main/index.js');

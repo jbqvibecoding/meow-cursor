@@ -9,7 +9,8 @@ exports.seenAs = (id) => (NO_PLUSH && INSTEAD[id]) || id;
 exports.CAT = NO_PLUSH ? '大橘猫' : '毛绒橘猫';
 
 exports.grip = () => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().includes('grip.html'));
-// The menu of a pet on the Dock. The hand follows it until the grip lies under the hand, and clicks with the right button.
+// The menu of a pet on the Dock. The hand follows it until it has noticed the hand and stands still below it, with the grip
+// between them, and clicks with the right button.
 exports.menuOf = async ({ mouse, wait, until, in: page }, index, name) => {
   const menus = [], build = Menu.buildFromTemplate;
   Menu.buildFromTemplate = (template) => {
@@ -22,7 +23,7 @@ exports.menuOf = async ({ mouse, wait, until, in: page }, index, name) => {
       const p = await page(`(({ x, y, tall }) => ({ x, y, tall }))(overlay.dock.residents[${index}])`);
       await mouse.go(p.x, p.y - p.tall * 0.6, 0.15);
       await wait(0.25);
-      return exports.grip().isVisible() && page(`overlay.dock.over === overlay.dock.residents[${index}]`); // not somebody in front of it
+      return exports.grip().isVisible() && page(`overlay.dock.over === overlay.dock.residents[${index}] && overlay.dock.overFor > 0.3`); // not somebody in front of it
     },
     15,
     'the grip'

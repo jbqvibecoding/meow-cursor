@@ -246,7 +246,10 @@
       }
     }
     hear(ev) {
-      if (ev.kind === 'play' && ev.what === 'feed' && this.bowl) this.serve();
+      if (ev.kind !== 'play' || ev.what !== 'feed' || !this.bowl) return;
+      // By hand, out of the menu of this one. Out of the menu of the tray it is for anybody, and somebody is always called.
+      const w = this.world, can = w.residents.filter((r) => r.pet && r.mode !== 'hand' && !r.covered);
+      this.serve(can.find((r) => r.index === ev.index) || can[Math.floor(w.dice() * can.length)]);
     }
     get all() {
       return this.world.floors.length ? [this.bed, this.bowl].filter(Boolean) : [];
@@ -262,11 +265,13 @@
       return bed.on && within(bed.from, bed.to, this.world.now());
     }
 
-    // The bowl is filled, and everybody finds that it was about time.
-    serve() {
-      this.bowl.fill();
-      for (const r of this.world.residents) r.mind.hunger = Math.max(r.mind.hunger, 0.85);
-      for (const r of this.world.residents) if (r.mind.free && r.floor === this.bowl.floor && !this.seatFor(r).taken) r.mind.begin(this.dine(r.mind), 'dine');
+    // The bowl is filled, and everybody finds that it was about time. One that is called comes from wherever it is.
+    serve(called) {
+      const { bowl } = this, all = this.world.residents, seats = [-1, 1].filter((side) => !bowl.seats[side] || bowl.seats[side] === called);
+      bowl.fill();
+      for (const { mind } of all) mind.hunger = Math.max(mind.hunger, 0.85);
+      const guests = all.filter((r) => r !== called && r.mind.free && r.floor === bowl.floor);
+      for (const r of [called, ...guests].filter(Boolean).slice(0, seats.length)) r.mind.begin(this.dine(r.mind, r === called), 'dine');
     }
     // The side of the bowl one would eat at.
     seatFor(b) {
@@ -287,11 +292,12 @@
       if (night && !free) out.push(['night', 14, () => mind.nap(mind.between(240, 600))]);
       return out;
     }
-    *dine(mind) {
+    *dine(mind, called = false) {
       const b = mind.body, w = this.world, { bowl } = this, { side, taken } = this.seatFor(b);
       if (taken) return;
       bowl.seats[side] = b;
       try {
+        if (called) yield* mind.come();
         yield* mind.go(bowl.x + side * (b.reach * 0.95 + bowl.wide * 0.3), mind.hunger > 0.6);
         yield* mind.face(-side);
         yield* mind.until(() => bowl.rain <= 0, 2);

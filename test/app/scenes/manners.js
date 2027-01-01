@@ -14,6 +14,7 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings,
   // The computer is so busy that no more pictures come.
   await page('window.next = window.requestAnimationFrame; window.requestAnimationFrame = (f) => ((window.held = f), 1); 0');
   await mouse.go(mouse.x + 20, mouse.y, 0.3);
+  await until(() => page('!!window.held'), 5, 'the page to ask for the next one');
   await until(() => last() === 'CURSOR_RESTORE', 3, "the system's arrow");
   check(last() === 'CURSOR_RESTORE', 'when the picture stands still the arrow is back');
   await page('window.requestAnimationFrame = window.next; window.next(window.held); 0');

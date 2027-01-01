@@ -418,7 +418,7 @@
       let most = this.there % 1 ? 0 : 0.25;
       if (this.effects.busy) most = this.effects.all.every((e) => e.kind === 'z') ? 1 / 12 : 0;
       for (const r of this.residents) most = Math.min(most, r.patience());
-      for (const part of this.parts) if (part.patience) most = Math.min(most, part.patience());
+      if (this.there) for (const part of this.parts) if (part.patience) most = Math.min(most, part.patience());
       return most;
     }
     // Every place it draws on, to be wiped before the next picture.
