@@ -8,7 +8,7 @@ const PRELOAD = path.join(__dirname, 'preload.js');
 // Above everything, and on every desktop, full-screen ones too.
 function keepOnTop(win) {
   win.setAlwaysOnTop(true, 'screen-saver', IS_MAC ? 1 : 0);
-  if (typeof win.moveTop === 'function') win.moveTop();
+  if (win.isVisible()) win.moveTop(); // it would show one that is hidden
 }
 
 function onEveryDesktop(win) {

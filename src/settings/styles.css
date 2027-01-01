@@ -764,7 +764,7 @@ html, body {
 
 .dual-toggles {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -1494,22 +1494,50 @@ html, body {
 }
 
 /* ==================== THE PETS ON THE DOCK ==================== */
+.dock-stage {
+  position: sticky;
+  top: -14px;
+  z-index: 3;
+  margin-bottom: 12px;
+}
 .dock-preview {
   display: block;
   width: 100%;
   height: 156px;
-  margin: 10px 0 12px;
   border-radius: 14px;
+  box-shadow: 0 6px 16px rgba(56, 32, 16, 0.1);
   cursor: grab;
   transition: opacity 0.2s ease;
 }
 .dock-preview.off {
   opacity: 0.45;
 }
+.dock-gifts {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  gap: 5px;
+}
+.dock-gifts button {
+  padding: 4px 9px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.dock-gifts button:hover {
+  background: #ffffff;
+}
 .dock-slots {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
+  margin-bottom: 12px;
 }
 .dock-slot {
   position: relative;
@@ -1611,4 +1639,49 @@ html, body {
 #dockExactRow {
   border-bottom: none;
   padding-top: 14px;
+}
+.segmented-tabs.four {
+  grid-template-columns: repeat(4, 1fr);
+}
+.dock-ball {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 12px 0;
+}
+.dock-ball .section-label {
+  margin: 0;
+}
+.dock-ball .segmented-tabs {
+  flex: 1;
+}
+.mini-toggle-card.tall {
+  flex-wrap: wrap;
+}
+.dock-times {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-muted);
+}
+.dock-times input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+.dock-times input::-webkit-calendar-picker-indicator {
+  margin-left: 0;
+  padding: 0;
+}
+.dock-times input:focus {
+  outline: none;
+  border-color: var(--accent);
 }

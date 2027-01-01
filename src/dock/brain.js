@@ -353,7 +353,7 @@
     *watch(seconds, p = this.world.pointer) {
       const b = this.body, w = this.world;
       try {
-        for (let t = 0; t < seconds; t += this.dt) {
+        for (let t = 0; t < seconds && b.mode === 'floor'; t += this.dt) {
           const dx = p.x - b.x, above = b.floor.y - p.y;
           if (Math.abs(dx) > 14 && Math.sign(dx) !== b.facing) yield* this.face(Math.sign(dx));
           b.swayTo = clamp(dx / 30, -1, 1) * 4 * w.scale;
@@ -378,7 +378,7 @@
       }
       b.nod = b.swayTo = 0;
       const long = this.between(4, 9) * (this.lazy ? 0.5 : 1);
-      for (let t = 0, next = 0; t < long; t += this.dt) {
+      for (let t = 0, next = 0; t < long && b.mode === 'floor'; t += this.dt) {
         const dx = p.x - b.x, above = b.floor.y - p.y;
         if (above > 260 * s || above < -60 || p.x < b.floor.x0 - 60 || p.x > b.floor.x1 + 60) break;
         next -= this.dt;

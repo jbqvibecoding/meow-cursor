@@ -203,11 +203,11 @@ const I18N = {
     },
     // {bar} = Dock 或 任务栏
     dock: {
-      nav: '{bar}',
+      bar: '{bar}',
       title: '住在{bar}上的宠物',
       heading: '{bar}宠物',
       sub: '最多 5 只，自己散步、打盹、玩图标',
-      desc: '和指针宠物互相独立，可以同时开。下面这个小{bar}可以直接上手摸、拎、扔',
+      desc: '和指针宠物互相独立，可以同时开。下面这个小{bar}可以直接上手摸、拎、扔。真的{bar}上，右键点宠物有菜单',
       add: '请一只',
       remove: '送走',
       colours: '配色',
@@ -220,7 +220,21 @@ const I18N = {
       lively: '活泼',
       touch: ['摸和拎', '指针停上去能摸，按住能拎起来扔'],
       icons: ['玩图标', '拍一拍、闻一闻、从上面跳过'],
-      climb: ['爬窗口', '可以放到窗口的上边沿'],
+      climb: ['爬窗口', '自己会爬上去，也可以把它放上去'],
+      friends: ['互相来往', '碰鼻子、舔毛、追着跑，困了挨着睡'],
+      music: ['听歌', '电脑放音乐时坐着摇'],
+      things: '玩具和家当',
+      thingsDesc: '{bar}上的东西都能拖着换地方，点一下食盆会添粮',
+      ball: '球',
+      balls: { none: '不放', yarn: '毛线球', rubber: '弹力球', tennis: '网球' },
+      bowl: ['食盆', '到点自动添粮'],
+      bed: ['小床', '到点上床，到点起床'],
+      tryOn: '在上面的小{bar}试试',
+      treat: '给零食',
+      wand: '逗猫棒',
+      feed: '添粮',
+      menuThings: '玩具',
+      menuChange: '换一只、换配色…',
       exact: ['精确贴合图标', '不授权也能用，只是图标位置是估算的，可能差一两个。授权后 macOS 才会告诉我们准确位置（辅助功能权限）'],
       exactAsk: '去授权',
       exactDone: '已授权'
@@ -347,11 +361,11 @@ const I18N = {
     },
     // {bar} = Dock or taskbar
     dock: {
-      nav: '{bar}',
+      bar: '{bar}',
       title: 'Pets that live on the {bar}',
       heading: 'Pets on the {bar}',
       sub: 'Up to 5, each with a life of its own',
-      desc: 'Independent of the pet on your pointer; have both if you like. Stroke, lift and throw them right here to try',
+      desc: 'Independent of the pet on your pointer; have both if you like. Stroke, lift and throw them right here to try. On the real {bar} a right click on a pet opens its menu',
       add: 'Invite',
       remove: 'Send away',
       colours: 'colours',
@@ -364,7 +378,21 @@ const I18N = {
       lively: 'Lively',
       touch: ['Touch them', 'Stroke them, pick them up and throw them'],
       icons: ['Play with icons', 'They pat them, sniff at them and hop over them'],
-      climb: ['Stand on windows', 'Put one on the upper edge of a window'],
+      climb: ['Climb windows', 'They go up by themselves, or you put them there'],
+      friends: ['Be friends', 'They sniff, wash and chase each other, and sleep side by side'],
+      music: ['Listen to music', 'They sit and sway while your computer plays'],
+      things: 'Toys and furniture',
+      thingsDesc: 'Drag them to another place on the {bar}. A click fills the bowl',
+      ball: 'Ball',
+      balls: { none: 'None', yarn: 'Yarn', rubber: 'Rubber', tennis: 'Tennis' },
+      bowl: ['Bowl', 'Filled at these times'],
+      bed: ['Bed', 'They sleep in it from … to …'],
+      tryOn: 'Try it on the little {bar} above',
+      treat: 'Treat',
+      wand: 'Feather',
+      feed: 'Fill the bowl',
+      menuThings: 'Toys',
+      menuChange: 'Another pet, other colours…',
       exact: ['Exact icons', 'Without permission the places of the icons are estimated and can be off by one or two. macOS only tells them to apps with the Accessibility permission'],
       exactAsk: 'Allow',
       exactDone: 'Allowed'
@@ -401,8 +429,25 @@ function patched(settings, change) {
   return out;
 }
 
+// The texts about the pets on the Dock, which Windows calls the taskbar. Returns say(key, more words to fill in).
+function dockTexts(language, platform) {
+  const zh = language !== 'en', win = platform === 'win32';
+  const words = {
+    bar: win ? (zh ? '任务栏' : 'taskbar') : zh ? ' Dock ' : 'Dock',
+    trash: win ? (zh ? '回收站' : 'Recycle Bin') : zh ? '废纸篓' : 'Trash'
+  };
+  return (key, more) => {
+    const all = { ...words, ...more };
+    const fill = (v) => {
+      if (typeof v === 'string') return v.replace(/\{(\w+)\}/g, (_m, k) => all[k]).trim();
+      return Array.isArray(v) ? v.map(fill) : Object.fromEntries(Object.entries(v).map(([k, t]) => [k, fill(t)]));
+    };
+    return fill(I18N[zh ? 'zh' : 'en'].dock[key]);
+  };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { DEFAULT_SETTINGS, I18N, complete, patched };
+  module.exports = { DEFAULT_SETTINGS, I18N, complete, patched, dockTexts };
 } else if (typeof window !== 'undefined') {
-  window.MeowConfig = { DEFAULT_SETTINGS, I18N, complete, patched };
+  window.MeowConfig = { DEFAULT_SETTINGS, I18N, complete, patched, dockTexts };
 }

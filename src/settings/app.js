@@ -1712,6 +1712,11 @@
     };
     window.meowAPI.getSettings().then((loaded) => loaded && take(loaded));
     window.meowAPI.onSettingsUpdated(take);
+    // Opened from the menu of a pet on the Dock.
+    window.meowAPI.onView(({ dock }) => {
+      setView('dock');
+      dockPage.choose(dock);
+    });
   } else {
     syncUI();
   }

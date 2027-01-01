@@ -7,7 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { EventEmitter } = require('events');
-const { execFileSync } = require('child_process');
+const { execFile } = require('child_process');
 const { app, BrowserWindow, screen, desktopCapturer } = require('electron');
 const { inLog } = require('../log-picture');
 
@@ -65,8 +65,8 @@ setTimeout(() => {
 const pages = (part) => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.webContents.getURL().includes(part));
 app.on('web-contents-created', (_e, c) => {
   c.on('console-message', (...a) => {
-    const m = a[0] && a[0].message !== undefined ? a[0] : { level: a[1], message: a[2] };
-    if (m.level === 'error' || m.level === 3) problems.push(`${path.basename(c.getURL().split('?')[0])}: ${m.message}`);
+    const m = a[0] && a[0].message !== undefined ? a[0] : { level: a[1], message: a[2], lineNumber: a[3], sourceId: a[4] };
+    if (m.level === 'error' || m.level === 3) problems.push(`${path.basename(c.getURL().split('?')[0])}: ${m.message} (${path.basename(m.sourceId || '')}:${m.lineNumber})`);
   });
   c.on('render-process-gone', (_x, d) => problems.push('a page has crashed: ' + d.reason));
 });
@@ -121,13 +121,15 @@ app.whenReady().then(async () => {
       if (screens) fakes.desk.say({ t: 'desk', screens: (desktop = { ...desktop, screens }).screens });
       if (windows) fakes.desk.say({ t: 'windows', list: (desktop = { ...desktop, windows }).windows });
     },
-    // A picture of the overlay on a plain desktop.
-    async shot(title, crop) {
+    // A picture of the overlay on a plain desktop; of the whole screen if it is the real one, in so many seconds from now.
+    async shot(title, { later = 0, ...place } = {}) {
       const file = path.join(out, `${name}-${title}.png`);
+      const crop = place.width ? place : null;
       if (real && process.platform === 'darwin') {
-        execFileSync('screencapture', ['-x', file], { timeout: 15000 });
+        await new Promise((resolve, reject) => execFile('screencapture', ['-x', '-T', String(later), file], { timeout: 20000 }, (e) => (e ? reject(e) : resolve())));
         return inLog(file);
       }
+      await wait(later);
       if (real) {
         const size = { width: W * d.scaleFactor, height: H * d.scaleFactor };
         const all = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });

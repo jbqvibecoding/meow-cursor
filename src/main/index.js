@@ -13,13 +13,14 @@ const {
   shell
 } = require('electron');
 
-const { complete, patched } = require('../shared/config');
+const { complete, patched, dockTexts } = require('../shared/config');
 const { createCatIconPng } = require('./trayIcon');
 const { Helper, Mouse } = require('./hook');
 const { Desk } = require('./desk');
 const { Overlays } = require('./overlays');
 const { Grip } = require('./grip');
 const { DockPets } = require('./dockPets');
+const { thingsMenu, petMenu, beside } = require('./dockMenu');
 
 const IS_WIN = process.platform === 'win32';
 const IS_MAC = process.platform === 'darwin';
@@ -111,7 +112,19 @@ const grip = new Grip({
   tell: (overlay, ev) => overlay.win.webContents.send('desk:event', { kind: 'grip', ...ev }),
   made: (handle) => IS_WIN && mouse.helper.send('GRIP_HWND ' + handle)
 });
-const dockPets = desk && new DockPets({ desk, overlays, mouse, grip, settings: () => settings });
+const dockPets = desk && new DockPets({ desk, overlays, mouse, grip, settings: () => settings, patch: applySettingsPatch, menu: openPetMenu });
+const lend = { settings: () => settings, patch: applySettingsPatch, play: (what, index) => dockPets.play(what, index), open: (index) => createSettingsWindow({ dock: index || 0 }) };
+
+let menuOfPet = null;
+function openPetMenu(who, rect, bounds) {
+  const at = beside(rect, bounds);
+  menuOfPet = Menu.buildFromTemplate(petMenu(lend, who));
+  menuOfPet.on('menu-will-show', () => grip.keep(true));
+  menuOfPet.on('menu-will-close', () => grip.keep(false));
+  // Windows closes a menu on a click elsewhere only if its owner is the foreground window. The tray sees to that.
+  if (IS_WIN) tray.popUpContextMenu(menuOfPet, at);
+  else menuOfPet.popup({ window: grip.win, x: at.x - rect.x, y: at.y - rect.y });
+}
 
 // Everything the helper has to know, whenever it starts or something changes.
 function tellHelper() {
@@ -138,13 +151,15 @@ if (desk) {
 }
 
 // ==================== MAIN SETTINGS WINDOW ====================
-function createSettingsWindow() {
+// view = { dock: index } opens the page about the pets on the Dock, with one of them chosen.
+function createSettingsWindow(view) {
   if (IS_MAC && app.dock) {
     app.dock.show().catch(() => {});
   }
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.show();
     settingsWindow.focus();
+    if (view) settingsWindow.webContents.send('settings:view', view);
     return;
   }
 
@@ -169,6 +184,7 @@ function createSettingsWindow() {
   });
 
   settingsWindow.loadFile(path.join(__dirname, '..', 'settings', 'index.html'));
+  if (view) settingsWindow.webContents.once('did-finish-load', () => settingsWindow.webContents.send('settings:view', view));
 
   settingsWindow.on('close', (e) => {
     if (!isQuitting) {
@@ -237,7 +253,8 @@ function updateTrayMenu() {
           {
             label: zh ? `${settings.dock.enabled ? '收起' : '请出'} ${IS_MAC ? 'Dock' : '任务栏'}宠物` : `${settings.dock.enabled ? 'Hide' : 'Show'} the pets on the ${IS_MAC ? 'Dock' : 'taskbar'}`,
             click: () => applySettingsPatch({ dock: { enabled: !settings.dock.enabled } })
-          }
+          },
+          ...(settings.dock.enabled ? [{ label: dockTexts(settings.language, process.platform)('menuThings'), submenu: thingsMenu(lend) }] : [])
         ]
       : []),
     {

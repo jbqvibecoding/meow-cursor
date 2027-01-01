@@ -130,11 +130,11 @@
     gripped(ev) {
       const p = this.pointer, who = this.under(p.x, p.y) || this.over;
       if (ev.type === 'up' && ev.button === 0 && this.pressed) return this.letGo();
-      if (ev.type !== 'down' || !who || !this.awake()) return;
-      if (ev.button === 0) {
-        this.pressed = { who, x: p.x, y: p.y, for: 0 };
-        if (!(p.down & 1) && this.time - this.clicked < 0.3) this.letGo(); // it is up again already
-      } else for (const part of this.parts) if (part.clicked && part.clicked(who, ev.button)) break;
+      if (!who || !this.awake()) return;
+      if (ev.type === 'menu') this.tell('menu', { index: who.index, name: who.spec && this.nameOf(who.spec) });
+      if (ev.type !== 'down' || ev.button !== 0) return;
+      this.pressed = { who, x: p.x, y: p.y, for: 0 };
+      if (!(p.down & 1) && this.time - this.clicked < 0.3) this.letGo(); // it is up again already
     }
     letGo() {
       const { who } = this.pressed;
@@ -216,6 +216,9 @@
     // ---- who lives here
     specOf(id) {
       return Pets.find(id, this.all.customPets);
+    }
+    nameOf(spec) {
+      return this.all.language === 'en' ? spec.nameEn || spec.nameZh : spec.nameZh || spec.nameEn;
     }
     hidden() {
       return !this.settings.enabled || (this.screen && this.screen.full && this.all.hideInFullscreen);

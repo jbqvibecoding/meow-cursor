@@ -1,6 +1,6 @@
 // The page about the pets on the Dock: a little Dock to try everything on, who lives there, and how they behave.
 (function (globalScope) {
-  const { Pets, DockWorld } = globalScope;
+  const { Pets, DockWorld, MeowConfig } = globalScope;
   const FIRST = ['puwpet:orange', 'dotkin:void_eater', 'corgi', 'schnauzer:schnauzer', 'dotkin:fox', 'duck']; // who comes when one more is invited
   const $ = (id) => document.getElementById(id);
   const make = (tag, cls, text) => {
@@ -15,6 +15,7 @@
     // studio = what app.js lends: settings(), patch(change), text(), zh(), nameOf(pet), paint(ctx, pet, look, x, y, size)
     constructor(studio, platform) {
       this.studio = studio;
+      this.platform = platform;
       this.mac = platform !== 'win32';
       this.chosen = 0;
       this.allowed = false; // what macOS says about exact icons
@@ -34,6 +35,13 @@
         api.onIconsAllowed(told);
         api.iconsAllowed().then(told);
       }
+      // The bowl and the bed have their times.
+      const toys = () => this.studio.settings().dock.toys;
+      $('toggleDockBowl').addEventListener('change', (e) => this.patch({ toys: { bowl: { on: e.target.checked } } }));
+      $('toggleDockBed').addEventListener('change', (e) => this.patch({ toys: { bed: { on: e.target.checked } } }));
+      [0, 1].forEach((i) => $('dockBowl' + i).addEventListener('change', (e) => this.patch({ toys: { bowl: { times: [0, 1].map((k) => (k === i ? e.target.value : toys().bowl.times[k] || '')) } } })));
+      $('dockBedFrom').addEventListener('change', (e) => e.target.value && this.patch({ toys: { bed: { from: e.target.value } } }));
+      $('dockBedTo').addEventListener('change', (e) => e.target.value && this.patch({ toys: { bed: { to: e.target.value } } }));
       this.hand();
     }
     get cards() {
@@ -42,11 +50,8 @@
     patch(change) {
       this.studio.patch({ dock: change });
     }
-    say(key, more = {}) {
-      const zh = this.studio.zh(), all = { bar: this.mac ? (zh ? ' Dock ' : 'Dock') : zh ? '任务栏' : 'taskbar', ...more };
-      const fill = (s) => s.replace(/\{(\w+)\}/g, (_m, k) => all[k]).trim();
-      const v = this.studio.text().dock[key];
-      return Array.isArray(v) ? v.map(fill) : fill(v);
+    say(key, more) {
+      return MeowConfig.dockTexts(this.studio.zh() ? 'zh' : 'en', this.platform)(key, more);
     }
     // One of them becomes another, or looks different.
     change(i, card) {
@@ -60,7 +65,7 @@
     sync() {
       const s = this.studio.settings().dock, zh = this.studio.zh();
       this.chosen = Math.max(0, Math.min(this.chosen, this.cards.length - 1));
-      const nav = this.say('nav');
+      const nav = this.say('bar');
       $('navLabelDock').textContent = nav[0].toUpperCase() + nav.slice(1);
       $('dockTitle').textContent = this.say('title');
       $('dockDesc').textContent = this.say('desc');
@@ -70,14 +75,9 @@
       $('dockSizeValue').textContent = `${Math.round(s.scale * 100)}%`;
       $('rangeDockScale').value = Math.round(s.scale * 100);
       $('dockEnergyLabel').textContent = this.say('energy');
-      const energy = $('dockEnergy');
-      energy.textContent = '';
-      for (const k of ['calm', 'normal', 'lively']) {
-        const b = make('button', 'seg-tab' + (s.energy === k ? ' active' : ''), this.say(k));
-        b.addEventListener('click', () => this.patch({ energy: k }));
-        energy.appendChild(b);
-      }
-      this.toggles($('dockToggles'), ['touch', 'icons', 'climb'], s);
+      this.tabs($('dockEnergy'), ['calm', 'normal', 'lively'].map((k) => [k, this.say(k)]), s.energy, (energy) => this.patch({ energy }));
+      this.toggles($('dockToggles'), ['touch', 'icons', 'climb', 'friends', 'music'], s);
+      this.things(s.toys);
       const [title, desc] = this.say('exact');
       $('dockExactTitle').textContent = title;
       $('dockExactDesc').textContent = desc;
@@ -87,6 +87,36 @@
       this.looks(zh);
       this.picker();
       if (this.world) this.tell();
+    }
+    tabs(wrap, list, now, pick) {
+      wrap.textContent = '';
+      for (const [key, label] of list) {
+        const b = make('button', 'seg-tab' + (key === now ? ' active' : ''), label);
+        b.addEventListener('click', () => pick(key));
+        wrap.appendChild(b);
+      }
+    }
+    // What there is to play with, to eat from and to sleep in.
+    things(toys) {
+      const set = (id, v) => $(id) !== document.activeElement && ($(id).value = v || '');
+      $('dockThingsTitle').textContent = this.say('things');
+      $('dockThingsDesc').textContent = this.say('thingsDesc');
+      $('dockBallLabel').textContent = this.say('ball');
+      this.tabs($('dockBall'), Object.entries(this.say('balls')), toys.ball, (ball) => this.patch({ toys: { ball } }));
+      [[$('dockBowlTitle'), $('dockBowlDesc')], [$('dockBedTitle'), $('dockBedDesc')]].forEach((where, i) => this.say(['bowl', 'bed'][i]).forEach((text, k) => (where[k].textContent = text)));
+      $('toggleDockBowl').checked = toys.bowl.on;
+      $('toggleDockBed').checked = toys.bed.on;
+      [0, 1].forEach((i) => set('dockBowl' + i, toys.bowl.times[i]));
+      set('dockBedFrom', toys.bed.from);
+      set('dockBedTo', toys.bed.to);
+      const gifts = $('dockGifts');
+      gifts.title = this.say('tryOn');
+      gifts.textContent = '';
+      for (const [key, what] of [['treat', 'treat'], ['wand', 'wand'], ...(toys.bowl.on ? [['feed', 'feed']] : [])]) {
+        const b = make('button', '', this.say(key));
+        b.addEventListener('click', () => this.world && this.world.hear({ kind: 'play', what, index: what === 'treat' ? this.chosen : undefined }));
+        gifts.appendChild(b);
+      }
     }
     toggles(wrap, keys, s) {
       wrap.textContent = '';
@@ -207,7 +237,7 @@
       const icons = Array.from({ length: n }, (_, i) => ({ x: (w - n * step) / 2 + i * step + 3.5, y: bar.y + (bar.height - size) / 2, width: size, height: size }));
       this.screen = { at, work: at, bar, edge: 'bottom', autohide: false, icons, exact: true, full: false };
       this.windows = [{ id: 1, x: w * 0.7, y: 76, width: w * 0.24, height: h - 76 - (h - bar.y) - 8, solid: true }];
-      this.world = new DockWorld(at, { loud: true });
+      this.world = new DockWorld(at, { loud: true, tell: (what, more) => what === 'toys' && this.patch({ toys: more }) });
       this.tell();
       this.world.hear({ kind: 'windows', windows: this.windows });
       this.world.hear({ kind: 'screen', screen: this.screen });
@@ -223,7 +253,8 @@
         const at = where(e);
         this.world.event({ type: 'down', button: 0, ...at });
         this.world.gripped({ type: 'down', button: 0 });
-        if (this.world.pressed) this.choose(this.world.pressed.who.index);
+        const { pressed } = this.world;
+        if (pressed && pressed.who.mind) this.choose(pressed.who.index);
       });
       window.addEventListener('mouseup', (e) => this.world && e.button === 0 && this.world.event({ type: 'up', button: 0, ...where(e) }));
       c.addEventListener('wheel', (e) => this.world && this.world.event({ type: 'wheel', delta: -Math.sign(e.deltaY) * 120, ...where(e) }), { passive: true });

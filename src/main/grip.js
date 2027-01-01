@@ -10,7 +10,7 @@ const IS_MAC = process.platform === 'darwin';
 class Grip {
   // tell(overlay, event): what the hand does, for the page that has asked for the grip. made(handle): the window is new.
   constructor({ tell, made }) {
-    Object.assign(this, { tell, made, win: null, handle: null, rect: null, overlay: null, down: false });
+    Object.assign(this, { tell, made, win: null, handle: null, rect: null, overlay: null, down: false, kept: false, missed: null });
   }
 
   // Loading the page takes a moment: whoever clicks the very first time must not have to wait for it.
@@ -52,6 +52,10 @@ class Grip {
 
   // A page wants the hold at this place, or none any more.
   ask(overlay, rect) {
+    if (this.kept) {
+      this.missed = [overlay, rect];
+      return;
+    }
     if (!rect) {
       if (overlay === this.overlay) this.away();
       return;
@@ -67,7 +71,7 @@ class Grip {
   // Should the page that asked for it have got stuck: the pointer is elsewhere, so nothing may be in the way there.
   moved(p) {
     const r = this.rect;
-    if (!r || this.down) return;
+    if (!r || this.down || this.kept) return;
     if (p.x < r.x - 8 || p.x > r.x + r.width + 8 || p.y < r.y - 8 || p.y > r.y + r.height + 8) this.away();
   }
 
@@ -78,12 +82,22 @@ class Grip {
     if (this.overlay && !this.overlay.win.isDestroyed()) this.tell(this.overlay, ev);
   }
 
+  // While a menu is open that belongs to it, it stays where it is.
+  keep(on) {
+    const { missed } = this;
+    this.kept = on;
+    this.missed = null;
+    if (!on) this.down = false;
+    if (missed) this.ask(...missed);
+  }
+
   away() {
     this.rect = this.overlay = null;
     this.down = false;
     if (this.win && !this.win.isDestroyed() && this.win.isVisible()) this.win.hide();
   }
   close() {
+    this.kept = false;
     this.away();
     if (this.win && !this.win.isDestroyed()) this.win.destroy();
     this.win = this.handle = null;

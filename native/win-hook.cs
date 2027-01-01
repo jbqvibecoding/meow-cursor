@@ -289,6 +289,7 @@ namespace MeowCursorHook
 
         private static readonly Stopwatch _sw = Stopwatch.StartNew();
         private static long _lastMoveTicks = 0;
+        private static string _missedMove; // one that came too soon after the last; if it stays the newest it is told after all
         // ~4ms (~250Hz) for ultra-snappy high-refresh-rate tracking
         private static readonly long _moveIntervalTicks = (Stopwatch.Frequency * 4) / 1000;
         private static long _lastKeyTicks;
@@ -650,15 +651,18 @@ namespace MeowCursorHook
                         if (now - _lastMoveTicks >= _moveIntervalTicks)
                         {
                             _lastMoveTicks = now;
+                            _missedMove = null;
                             Enqueue("M " + info.pt.x + " " + info.pt.y);
                             if (IsNearTaskbar(info.pt.x, info.pt.y))
                             {
                                 RequestImmediateLift();
                             }
                         }
+                        else _missedMove = "M " + info.pt.x + " " + info.pt.y;
                         break;
                     case WM_LBUTTONDOWN:
                         _lastMoveTicks = _sw.ElapsedTicks;
+                        _missedMove = null;
                         Enqueue("D 0 " + info.pt.x + " " + info.pt.y);
                         RequestImmediateLift();
                         break;
@@ -751,7 +755,9 @@ namespace MeowCursorHook
                     }
                     Console.Out.Flush();
                     if (!_running) break;
-                    _outSignal.WaitOne(40);
+                    if (_outSignal.WaitOne(40)) continue;
+                    string last = Interlocked.Exchange(ref _missedMove, null);
+                    if (last != null) Enqueue(last);
                 }
             }
             catch

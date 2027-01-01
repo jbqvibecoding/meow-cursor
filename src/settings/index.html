@@ -223,9 +223,12 @@
                 <span class="slider"></span>
               </label>
             </div>
-            <canvas class="dock-preview" id="dockPreview"></canvas>
-            <div class="dock-slots" id="dockSlots"></div>
           </div>
+          <div class="dock-stage">
+            <canvas class="dock-preview" id="dockPreview"></canvas>
+            <div class="dock-gifts" id="dockGifts"></div>
+          </div>
+          <div class="dock-slots" id="dockSlots"></div>
 
           <div class="preset-bar" id="dockColoursBar">
             <span class="preset-bar-label" id="dockColoursLabel"></span>
@@ -264,6 +267,33 @@
                 <div class="row-sub" id="dockExactDesc"></div>
               </div>
               <button class="hotkey-pill" id="btnDockExact" type="button"></button>
+            </div>
+          </div>
+
+          <div class="studio-card">
+            <div class="row-title" id="dockThingsTitle"></div>
+            <div class="row-sub" id="dockThingsDesc"></div>
+            <div class="dock-ball">
+              <span class="section-label" id="dockBallLabel"></span>
+              <div class="segmented-tabs four" id="dockBall"></div>
+            </div>
+            <div class="dual-toggles">
+              <div class="mini-toggle-card tall">
+                <div>
+                  <div class="mini-toggle-title" id="dockBowlTitle"></div>
+                  <div class="mini-toggle-sub" id="dockBowlDesc"></div>
+                </div>
+                <label class="switch switch-sm"><input type="checkbox" id="toggleDockBowl" /><span class="slider"></span></label>
+                <div class="dock-times"><input type="time" id="dockBowl0" /><input type="time" id="dockBowl1" /></div>
+              </div>
+              <div class="mini-toggle-card tall">
+                <div>
+                  <div class="mini-toggle-title" id="dockBedTitle"></div>
+                  <div class="mini-toggle-sub" id="dockBedDesc"></div>
+                </div>
+                <label class="switch switch-sm"><input type="checkbox" id="toggleDockBed" /><span class="slider"></span></label>
+                <div class="dock-times"><input type="time" id="dockBedFrom" /><span>–</span><input type="time" id="dockBedTo" /></div>
+              </div>
             </div>
           </div>
         </section>

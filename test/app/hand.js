@@ -5,14 +5,14 @@ const { spawn } = require('child_process');
 
 const WIN = `
 $ErrorActionPreference = 'Stop'
-Add-Type -Name M -Namespace H -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);'
+Add-Type -Name M -Namespace H -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i); [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e);'
 [H.M]::SetProcessDPIAware() | Out-Null
+$w = [H.M]::GetSystemMetrics(0); $h = [H.M]::GetSystemMetrics(1)
 $flag = @{ 'down' = 2; 'up' = 4; 'down1' = 8; 'up1' = 16 }
 [Console]::Out.WriteLine('done')
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   foreach ($s in ($line | ConvertFrom-Json)) {
-    [H.M]::SetCursorPos($s[0], $s[1]) | Out-Null
-    [H.M]::mouse_event(1, 0, 0, 0, 0)
+    [H.M]::mouse_event(0x8001, [Math]::Floor($s[0] * 65536 / $w) + 1, [Math]::Floor($s[1] * 65536 / $h) + 1, 0, 0)
     if ($s[2]) { [H.M]::mouse_event($flag[$s[2]], 0, 0, 0, 0) }
     Start-Sleep -Milliseconds ([int]($s[3] * 1000))
   }

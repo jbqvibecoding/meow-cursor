@@ -3,8 +3,9 @@
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 class DockPets {
-  constructor({ desk, overlays, mouse, grip, settings }) {
-    Object.assign(this, { desk, overlays, mouse, grip, settings });
+  // patch(change) changes the settings; menu({ index, name }, rect) opens the menu of a pet beside that place.
+  constructor({ desk, overlays, mouse, grip, settings, patch, menu }) {
+    Object.assign(this, { desk, overlays, mouse, grip, settings, patch, menu });
     this.away = new Map(); // place in the settings -> id of the display it was carried to
     this.tracking = '';
     desk.on('change', (kind) => {
@@ -22,6 +23,11 @@ class DockPets {
     if (kind === 'windows') this.say(o, { kind: 'windows', windows: desk.windows });
     if (kind === 'track' && desk.tracked) this.say(o, { kind: 'track', at: desk.tracked });
     if (kind === 'sound') this.say(o, { kind: 'sound', level: desk.sound });
+  }
+
+  // Somebody gives them something: a treat, the wand, or something to eat.
+  play(what, index) {
+    for (const o of this.overlays.alive()) if (o.listens && (index == null || (o.who || []).includes(index))) this.say(o, { kind: 'play', what, index });
   }
 
   // The screen with the Dock. Where every screen has a taskbar, the main one.
@@ -69,6 +75,10 @@ class DockPets {
         return this.settle();
       case 'grip':
         return this.grip.ask(from, more);
+      case 'menu':
+        return this.grip.rect && this.menu(more, this.grip.rect, from.display.bounds);
+      case 'toys': // somebody has put one to another place
+        return this.patch({ dock: { toys: more } });
       case 'track': // the windows its pets stand on
         from.stands = more;
         return this.track();

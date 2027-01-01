@@ -1,6 +1,6 @@
 // On the real desktop with the real mouse: a hand picks a pet up and throws it. A window below the pet must not notice, and
 // gets every click beside the pet.
-const { BrowserWindow, screen } = require('electron');
+const { BrowserWindow, Menu, screen } = require('electron');
 const { hand, line } = require('../hand');
 
 module.exports = async ({ W, shot, wait, until, check, in: page }) => {
@@ -19,10 +19,12 @@ module.exports = async ({ W, shot, wait, until, check, in: page }) => {
   const p = await cat(), px = (x, y) => (process.platform === 'win32' ? screen.dipToScreenPoint({ x: Math.round(x), y: Math.round(y) }) : { x, y }), on = px(p.x, p.y - p.tall * 0.5), up = px(p.x - 160, p.y - 260), to = px(p.x + 60, p.y - 300);
   const P = (q) => [Math.round(q.x), Math.round(q.y)];
 
-  const start = Date.now();
+  check(grip() && !grip().isVisible(), 'the grip is ready, and in nobody\'s way');
   await move([[...P(up), '', 0.2], ...line(P(up), P(on), 0.3), [...P(on), '', 0.1]]);
-  await until(() => grip() && grip().isVisible(), 5, 'the grip');
-  console.log(`      the grip is there after ${Date.now() - start} ms`, JSON.stringify(grip() && grip().getBounds()), 'the pointer is at', P(on).join());
+  const start = Date.now();
+  await until(() => grip().isVisible(), 5, 'the grip');
+  const g = grip().getBounds(), at = screen.getCursorScreenPoint();
+  check(at.x >= g.x && at.x < g.x + g.width && at.y >= g.y && at.y < g.y + g.height, `it is under the pointer (${at.x}, ${at.y}) after ${Date.now() - start} ms: ${JSON.stringify(g)}`);
   await move([[...P(on), '', 0.4], [...P(on), 'down', 0.3], ...line(P(on), P(up), 0.5), [...P(up), '', 0.3]]);
   await until(async () => (await cat()).mode === 'hand', 3, 'the hand to have it');
   await shot('carried');
@@ -37,6 +39,22 @@ module.exports = async ({ W, shot, wait, until, check, in: page }) => {
   const aside = px(Math.round(W / 2), 200);
   await move([[...P(aside), '', 0.5], [...P(aside), 'down', 0.08], [...P(aside), 'up', 0.3]]);
   check((await clicks()) === 1, 'beside the pet clicks reach the window below');
+
+  // A right click opens its menu, a click elsewhere closes it.
+  const seen = [], build = Menu.buildFromTemplate;
+  Menu.buildFromTemplate = (template) => {
+    const menu = build.call(Menu, template);
+    for (const what of ['show', 'close']) menu.on('menu-will-' + what, () => seen.push(what));
+    return menu;
+  };
+  const c = await cat(), body = px(c.x, c.y - c.tall * 0.5);
+  const picture = shot('menu', { later: 2 });
+  await move([...line(P(aside), P(body), 0.4), [...P(body), '', 0.9], [...P(body), 'down1', 0.06], [...P(body), 'up1', 2.2], ...line(P(body), P(aside), 0.3), [...P(aside), 'down', 0.06], [...P(aside), 'up', 0.5]]);
+  await picture;
+  await until(() => seen.length >= 2, 4, 'the menu to open and to close');
+  check(seen.join() === 'show,close', `its menu: ${seen.join()}`);
+  await until(() => !grip().isVisible(), 4, 'the grip to go');
+  check(!grip().isVisible(), 'and nothing is left in the way');
   stop();
   below.destroy();
 };

@@ -52,8 +52,18 @@
     if (!frame) frame = requestAnimationFrame(tick);
   }
 
+  // A mistake in one of them must not stop the clock: the system's arrow may be hidden.
   function tick(now) {
     frame = 0;
+    try {
+      live(now);
+    } catch (e) {
+      console.error(e);
+      wake();
+    }
+  }
+
+  function live(now) {
     let dt = Math.min(0.5, Math.max(0.001, (now - last) / 1000));
     last = now;
     if (!settings) return wake();
