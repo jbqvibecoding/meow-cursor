@@ -37,7 +37,7 @@ class Grip {
       alwaysOnTop: true,
       title: 'MeowCursor',
       ...(IS_MAC ? { type: 'panel', hiddenInMissionControl: true } : {}),
-      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false }
     });
     win.setIgnoreMouseEvents(false);
     win.setContentProtection(true); // it is nothing to look at

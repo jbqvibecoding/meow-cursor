@@ -15,7 +15,8 @@ function loadPets() {
     Pets.useFetch(async (name) => fs.readFileSync(path.join(SRC, 'pets', 'wasm', `${name}.wasm`)));
     for (const name of ['clay', 'puwpet', 'dotkin', 'schnauzer', 'catalog']) script(`pets/${name}.js`);
     globalThis.DeskModel = script('shared/deskModel.js');
-    for (const name of ['effects', 'brain', 'resident', 'world', 'windows', 'social', 'toys', 'home', 'music']) script(`dock/${name}.js`);
+    globalThis.Almanac = script('shared/almanac.js');
+    for (const name of ['effects', 'brain', 'resident', 'world', 'windows', 'social', 'toys', 'home', 'music', 'notes', 'files', 'season']) script(`dock/${name}.js`);
     loading = (async () => {
       for (const name of Pets.ORDER) await Pets.load(name);
       return Pets;

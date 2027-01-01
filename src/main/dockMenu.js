@@ -1,8 +1,8 @@
 // What there is for the pets on the Dock: the same entries in the menu of a pet (a right click on it) and in the tray's.
 const { dockTexts } = require('../shared/config');
 
-// lend = what src/main/index.js gives: settings(), patch(change), play(what, index), open() = the page about the Dock.
-// index = the pet that a treat is for; without one it is for anybody.
+// lend = what src/main/index.js gives: settings(), patch(change), play(what, index), open() = the page about the Dock,
+// quiet(minutes), quietUntil() = a time or 0, hide(). index = the pet that a treat is for; without one it is for anybody.
 function thingsMenu(lend, index) {
   const s = lend.settings(), say = dockTexts(s.language, process.platform), { toys } = s.dock;
   const set = (change) => lend.patch({ dock: { toys: change } });
@@ -24,12 +24,24 @@ function thingsMenu(lend, index) {
   ];
 }
 
+// For a while: nobody makes a sound, or nobody is to be seen.
+function peaceMenu(lend) {
+  const s = lend.settings(), say = dockTexts(s.language, process.platform), until = lend.quietUntil();
+  const time = new Date(until), two = (n) => String(n).padStart(2, '0');
+  return [
+    { label: until ? say('quietTill', { time: `${time.getHours()}:${two(time.getMinutes())}` }) : say('quiet'), type: 'checkbox', checked: !!until, click: () => lend.quiet(until ? 0 : 60) },
+    { label: `${say(lend.hidden() ? 'show' : 'hide')}  (${s.hideHotkey})`, click: () => lend.hide(!lend.hidden()) }
+  ];
+}
+
 // The menu of one pet; of one of its things if there is no name.
 function petMenu(lend, { index, name }) {
   const say = dockTexts(lend.settings().language, process.platform);
   return [
     ...(name ? [{ label: name, enabled: false }, { type: 'separator' }] : []),
     ...thingsMenu(lend, index),
+    { type: 'separator' },
+    ...peaceMenu(lend),
     { type: 'separator' },
     { label: say('menuChange'), click: () => lend.open(index) }
   ];
@@ -42,4 +54,4 @@ const beside = (rect, bounds) => {
   return { x: right + WIDE < bounds.x + bounds.width ? right + 4 : rect.x - WIDE, y: rect.y };
 };
 
-module.exports = { thingsMenu, petMenu, beside };
+module.exports = { thingsMenu, peaceMenu, petMenu, beside };

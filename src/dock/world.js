@@ -32,6 +32,8 @@
       this.tracked = new Map(); // windows that pets stand on, and where the helper has seen them last
       this.tracking = '';
       this.time = 0;
+      this.away = false; // everything is hidden for the moment
+      this.quiet = false; // they sleep and make no sound
       this.there = 0; // 0..1, how much one sees of the things: they come and go as softly as the pets
       this.parts = PARTS.map((Part) => new Part(this));
     }
@@ -102,6 +104,8 @@
     // What the mouse does, wherever it is.
     event(ev) {
       const p = this.pointer;
+      if (ev.type === 'hidden') this.away = ev.on;
+      if (ev.type === 'quiet') this.hush(ev.on);
       if (ev.x != null) {
         const x = ev.x - this.display.x, y = ev.y - this.display.y, far = Math.hypot(x - p.x, y - p.y);
         if (far > 0) {
@@ -220,11 +224,23 @@
     nameOf(spec) {
       return this.all.language === 'en' ? spec.nameEn || spec.nameZh : spec.nameZh || spec.nameEn;
     }
+    // What one has on: as it says in the settings, and what the time of the year adds to that.
+    wearsOf(r) {
+      return this.parts.reduce((wears, p) => (p.clothes ? p.clothes(r.spec, wears) : wears), r.card.wears);
+    }
     hidden() {
-      return !this.settings.enabled || (this.screen && this.screen.full && this.all.hideInFullscreen);
+      return this.away || !this.settings.enabled || (this.screen && this.screen.full && this.all.hideInFullscreen);
     }
     awake() {
       return !!this.settings && !this.hidden();
+    }
+    // Everybody lies down where it is, or may get up again.
+    hush(on) {
+      this.quiet = on;
+      for (const { mind, asleep } of this.residents) {
+        if (on && mind.free) mind.begin(mind.nap(mind.between(60, 200)), 'nap');
+        if (!on && asleep && mind.doing === 'nap') mind.begin(mind.wakeUp(), 'wake');
+      }
     }
     // Everybody in the settings is here, nobody else.
     gather() {
@@ -296,12 +312,13 @@
       return !!this.pressed || this.overFor > 0.25;
     }
     // The one the pointer is on. With a button down it is somebody else's business, unless it went down right here: then the
-    // grip will tell in a moment.
+    // grip will tell in a moment. Or something is dragged along, and that may be a file for a pet that eats them.
     reached() {
-      const p = this.pointer;
+      const p = this.pointer, drags = p.down && this.time - p.since > 0.3;
       if (this.pressed) return this.pressed.who;
-      if (!this.touchable) return null;
-      return p.down ? (this.time - p.since < 0.3 ? this.over : null) : this.under(p.x, p.y);
+      if (drags && this.settings.eats && !this.hidden()) return this.residents.filter((r) => r.under(p.x, p.y, 2)).pop() || null;
+      if (!this.touchable || drags) return null;
+      return p.down ? this.over : this.under(p.x, p.y);
     }
     // While the pointer rests on a pet a small window of its size lies under it and catches the click (src/main/grip.js):
     // the page itself lets everything through.
@@ -373,13 +390,13 @@
     // What a pet says, or what one hears of something that happens to it.
     play(voice, event) {
       const a = this.all;
-      if (!this.loud || !a.sounds || !this.awake() || !globalScope.MeowSound) return;
+      if (!this.loud || !a.sounds || !this.awake() || this.quiet || !globalScope.MeowSound) return;
       this.saidAt = this.time;
       globalScope.MeowSound.play(voice, event, a.volume);
     }
     purr(mind) {
       const a = this.all, cat = /^cat/.test(mind.body.spec.voice || 'cat');
-      if (!cat || !this.loud || !a.sounds || !globalScope.MeowSound) return;
+      if (!cat || !this.loud || !a.sounds || this.quiet || !globalScope.MeowSound) return;
       this.saidAt = this.time;
       globalScope.MeowSound.purr(a.volume);
     }

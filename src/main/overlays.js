@@ -64,7 +64,7 @@ class Overlays {
       show: false,
       alwaysOnTop: true,
       enableLargerThanScreen: true,
-      webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
+      webPreferences: { preload: PRELOAD, contextIsolation: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false }
     };
     if (IS_MAC) options.hiddenInMissionControl = true;
     if (IS_LINUX) options.type = 'toolbar';

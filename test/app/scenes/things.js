@@ -1,7 +1,10 @@
-// What a hand can give the pets on the Dock: the menu of a pet, treats, a full bowl, the wand.
-const { Menu, BrowserWindow } = require('electron');
+// What a hand can give the pets on the Dock: the menu of a pet, treats, a full bowl, the wand, a file.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { Menu, BrowserWindow, shell } = require('electron');
 
-module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, in: page }) => {
+module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings, in: page }) => {
   const n = 14, size = 50, wide = n * 54 + 16, left = Math.round((W - wide) / 2), bar = [left, H - 66, wide, 62];
   const icons = Array.from({ length: n }, (_, i) => [left + 8 + i * 54, H - 60, size, size]);
   const low = { x: left - 60, y: H - 330, width: Math.min(W - left + 60, wide + 120), height: 330 };
@@ -35,7 +38,7 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, in: page 
   for (const type of ['mouseDown', 'mouseUp']) grip().webContents.sendInputEvent({ type, x: 25, y: 25, button: 'right', clickCount: 1 });
   await until(() => menus.some((m) => m.items[0].label === '毛绒橘猫'), 5, 'the menu of the cat');
   const menu = menus.find((m) => m.items[0].label === '毛绒橘猫'), labels = menu.items.map((i) => i.label).filter(Boolean);
-  check(labels.join(' ') === '毛绒橘猫 给零食 逗猫棒 添粮 球 食盆 小床 换一只、换配色…', `its menu: ${labels.join(' ')}`);
+  check(labels.join(' ') === '毛绒橘猫 给零食 逗猫棒 添粮 球 食盆 小床 安静一小时 全部隐藏  (Alt+Shift+H) 换一只、换配色…', `its menu: ${labels.join(' ')}`);
   await wait(0.5);
   menu.closePopup();
   const choose = (label) => menu.items.find((i) => i.label === label).click();
@@ -56,11 +59,47 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, in: page 
   await mouse.go(W / 2, H - 190, 0.2);
   choose('逗猫棒');
   await until(() => toys('!!toys.wand'), 3, 'the wand');
-  for (let i = 0; i < 24; i++) await mouse.go(W / 2 + 110 * Math.sin(i / 3), H - 185 + 20 * Math.sin(i / 2), 0.15);
+  let plays = false, turn = 0;
+  const wave = async () => {
+    turn++;
+    await mouse.go(W / 2 + 110 * Math.sin(turn / 3), H - 185 + 20 * Math.sin(turn / 2), 0.15);
+    plays = plays || (await pets()).some((p) => p.doing === 'wand');
+    return plays && turn > 20;
+  };
+  await until(wave, 15, 'somebody to play with the feather');
   await shot('wand', low);
-  check((await pets()).some((p) => p.doing === 'wand'), 'somebody plays with the feather');
+  check(plays, 'somebody plays with the feather');
   await mouse.click();
   await until(() => toys('!toys.wand'), 3, 'the wand to go');
+
+  // A file is dragged along and dropped on the cat. Where there is no Trash, as on a bare Linux, a stand-in takes it.
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'meow-')), 'old notes.txt');
+  fs.writeFileSync(file, 'nobody needs this');
+  if (process.platform === 'linux') shell.trashItem = async (f) => fs.renameSync(f, f + '.trashed');
+  await settings({ dock: { eats: true } });
+  await mouse.go(W / 2, H - 300, 0.1);
+  mouse.down();
+  await wait(0.4);
+  await until(
+    async () => {
+      const p = await cat();
+      await mouse.go(p.x, p.y - p.tall * 0.6, 0.15);
+      await wait(0.25);
+      return grip().isVisible();
+    },
+    15,
+    'the grip to wait for a file'
+  );
+  const dbg = grip().webContents.debugger, data = { items: [], files: [file], dragOperationsMask: 1 };
+  dbg.attach('1.3');
+  for (const type of ['dragEnter', 'dragOver', 'drop']) await dbg.sendCommand('Input.dispatchDragEvent', { type, x: 25, y: 25, data });
+  mouse.up();
+  await until(async () => (await cat()).doing === 'feast', 3, 'the cat to eat the file');
+  await until(() => toys("(() => { const { paper } = overlay.dock.part('Files'); return paper && paper.left < 0.7; })()"), 5, 'half of it to be gone');
+  await shot('file', low);
+  await until(() => !fs.existsSync(file), 5, 'the file to be gone');
+  check(!fs.existsSync(file), 'the file has gone to the Trash');
+  dbg.detach();
 };
 module.exports.settings = {
   enabled: false,

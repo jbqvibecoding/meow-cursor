@@ -42,6 +42,8 @@
       this.aside = false; // the hand is busy with another pet
       this.gone = 0;
       this.fullscreen = false;
+      this.away = false; // everything is hidden for the moment
+      this.quiet = false;
     }
 
     configure(settings) {
@@ -98,7 +100,7 @@
 
     sound(event) {
       const s = this.settings;
-      if (!this.loud || !s.enabled || !s.sounds || this.hidden()) return;
+      if (!this.loud || !s.enabled || !s.sounds || this.quiet || this.hidden()) return;
       MeowSound.play(this.spec.voice || 'cat', event, s.volume, s.pointerMode === 'themed' ? this.theme : null);
     }
 
@@ -145,13 +147,20 @@
           this.fullscreen = !!ev.on;
           this.moved = true;
           break;
+        case 'hidden':
+          this.away = ev.on;
+          this.moved = true;
+          break;
+        case 'quiet':
+          this.quiet = ev.on;
+          break;
       }
     }
 
     // Is there nothing to see of it at the moment?
     hidden() {
       const s = this.settings;
-      if (!s || !s.enabled || this.kind === 'hidden' || (this.fullscreen && s.hideInFullscreen)) return true;
+      if (!s || !s.enabled || this.away || this.kind === 'hidden' || (this.fullscreen && s.hideInFullscreen)) return true;
       return this.kind === 'ibeam' && !s.showEverywhere; // over text it stays out of the way
     }
 

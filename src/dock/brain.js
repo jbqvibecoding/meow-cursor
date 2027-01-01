@@ -4,7 +4,7 @@
   const { Pets } = globalScope;
   const { clamp } = Pets;
 
-  const HELD = new Set(['attend', 'boop', 'wake', 'startle']); // a hand on it changes nothing about these
+  const HELD = new Set(['attend', 'boop', 'wake', 'startle', 'feast', 'snack']); // a hand on it changes nothing about these
   const IDLE = new Set(['', 'rest', 'stroll', 'watch', 'icon', 'recover', 'listen']); // and these it leaves for something better
 
   class Mind {
@@ -135,13 +135,13 @@
     // The pointer shot past it, coming from that side.
     rushed(side) {
       const b = this.body;
-      if (b.mode !== 'floor' || b.asleep || this.hoverFor > 0.3 || this.doing === 'attend' || !this.may('startle', 14)) return;
+      if (b.mode !== 'floor' || b.asleep || b.world.quiet || this.hoverFor > 0.3 || this.doing === 'attend' || !this.may('startle', 14)) return;
       if (this.dice() < 0.35 + 0.5 * this.keen) this.begin(this.startle(side), 'startle');
     }
     // Somebody turns the wheel near it.
     wheeled(amount) {
       const b = this.body;
-      if (b.mode !== 'floor' || b.asleep || this.doing === 'attend') return;
+      if (b.mode !== 'floor' || b.asleep || b.world.quiet || this.doing === 'attend') return;
       if (this.doing === 'orbit') {
         this.more = 1.2;
         return;
@@ -151,6 +151,7 @@
 
     // ---- what it chooses by itself
     choose() {
+      if (this.world.quiet) return ['nap', this.nap(this.between(60, 200))];
       const b = this.body, w = this.world, zest = w.zest, tired = 1 - this.energy, p = w.pointer;
       const above = b.floor.y - p.y, near = Math.abs(p.x - b.x) < 300 * w.scale && above > -20 && above < 240 * w.scale && p.idle < 2;
       const icons = b.floor.kind === 'bar' && w.settings.icons ? w.icons : [];

@@ -1657,6 +1657,14 @@ html, body {
 }
 .mini-toggle-card.tall {
   flex-wrap: wrap;
+  align-content: flex-start;
+}
+.mini-toggle-card.tall > div:first-child {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.row-sub + .dual-toggles {
+  margin-top: 10px;
 }
 .dock-times {
   flex-basis: 100%;
@@ -1676,6 +1684,27 @@ html, body {
   font: inherit;
   font-size: 12px;
   font-weight: 700;
+}
+.dock-times input[type='number'] {
+  flex: 0 1 76px;
+}
+.dock-times span {
+  font-size: 11.5px;
+}
+.dock-words {
+  flex-basis: 100%;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+.dock-words:focus {
+  outline: none;
+  border-color: var(--accent);
 }
 .dock-times input::-webkit-calendar-picker-indicator {
   margin-left: 0;

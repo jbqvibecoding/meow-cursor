@@ -10,6 +10,8 @@ const {
   screen,
   globalShortcut,
   nativeImage,
+  powerMonitor,
+  session,
   shell
 } = require('electron');
 
@@ -20,11 +22,19 @@ const { Desk } = require('./desk');
 const { Overlays } = require('./overlays');
 const { Grip } = require('./grip');
 const { DockPets } = require('./dockPets');
-const { thingsMenu, petMenu, beside } = require('./dockMenu');
+const { thingsMenu, peaceMenu, petMenu, beside } = require('./dockMenu');
+const { Reminders } = require('./reminders');
+const { greetingOn } = require('../shared/almanac');
 
 const IS_WIN = process.platform === 'win32';
 const IS_MAC = process.platform === 'darwin';
 const IS_LINUX = process.platform === 'linux';
+
+// Our windows show our pages and nothing else, whatever somebody drops on them.
+app.on('web-contents-created', (_ev, contents) => {
+  contents.on('will-navigate', (ev) => ev.preventDefault());
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+});
 
 // Linux X11/compositor requires transparent visuals enabled before app.whenReady()
 if (IS_LINUX) {
@@ -42,8 +52,12 @@ let settings = complete({});
 let settingsWindow = null;
 let tray = null;
 let isQuitting = false;
-let currentHotkey = null;
+let hotkeys = {}; // which setting -> what is registered for it
 let topmostInterval = null;
+
+// For a while. Neither is remembered: after a start everything is as the settings say.
+let hidden = false; // nothing of ours is to be seen
+let quietUntil = 0, quietTimer = null; // until then nobody makes a sound
 
 function getSettingsPath() {
   return path.join(app.getPath('userData'), 'settings.json');
@@ -84,6 +98,7 @@ const overlays = new Overlays({
   onShown: (overlay) => {
     // What it has missed while it was loading.
     if (mouse.at) overlay.win.webContents.send('hook:event', { type: 'move', x: mouse.at.x, y: mouse.at.y });
+    for (const [type, on] of [['hidden', hidden], ['quiet', !!quietUntil]]) overlay.win.webContents.send('hook:event', { type, on });
     tellFull(overlay);
     tellHelper();
   }
@@ -100,7 +115,7 @@ let arrow = null;
 function settleArrow(again) {
   const here = mouse.at && overlays.at(mouse.at);
   const replaced =
-    mouse.helper.running && overlays.ready() && settings.enabled && settings.pointerMode !== 'own' && !(settings.hideInFullscreen && here && here.full);
+    mouse.helper.running && overlays.ready() && settings.enabled && !hidden && settings.pointerMode !== 'own' && !(settings.hideInFullscreen && here && here.full);
   const say = replaced ? 'CURSOR_HIDE' : 'CURSOR_RESTORE';
   if (say !== arrow || again) mouse.helper.send(say);
   arrow = say;
@@ -113,7 +128,43 @@ const grip = new Grip({
   made: (handle) => IS_WIN && mouse.helper.send('GRIP_HWND ' + handle)
 });
 const dockPets = desk && new DockPets({ desk, overlays, mouse, grip, settings: () => settings, patch: applySettingsPatch, menu: openPetMenu });
-const lend = { settings: () => settings, patch: applySettingsPatch, play: (what, index) => dockPets.play(what, index), open: (index) => createSettingsWindow({ dock: index || 0 }) };
+const lend = {
+  settings: () => settings,
+  patch: applySettingsPatch,
+  play: (what, index) => dockPets.play(what, index),
+  open: (index) => createSettingsWindow({ dock: index || 0 }),
+  quiet: beQuiet,
+  quietUntil: () => quietUntil,
+  hide: hideAll,
+  hidden: () => hidden
+};
+const reminders = new Reminders({
+  settings: () => settings.dock.reminders,
+  idle: () => powerMonitor.getSystemIdleTime(),
+  remind: (what) => !hidden && !quietUntil && !!dockPets && dockPets.tellUser(what === 'own' ? settings.dock.reminders.own.text : dockTexts(settings.language, process.platform)(what)[1], 18)
+});
+
+// On some days one of them says what day it is, once: a solar term, a festival.
+function greet() {
+  const now = new Date(), day = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+  if (!settings.dock.season || settings.greeted === day || hidden || quietUntil || !dockPets || powerMonitor.getSystemIdleTime() > 60) return;
+  const text = greetingOn(now, dockTexts(settings.language, process.platform)('days'));
+  if (text && dockPets.tellUser(text, 14)) applySettingsPatch({ greeted: day });
+}
+
+function hideAll(on) {
+  hidden = on;
+  overlays.send('hook:event', { type: 'hidden', on });
+  settleArrow(true);
+  updateTrayMenu();
+}
+function beQuiet(minutes) {
+  clearTimeout(quietTimer);
+  quietUntil = minutes ? Date.now() + minutes * 60000 : 0;
+  if (minutes) quietTimer = setTimeout(() => beQuiet(0), minutes * 60000);
+  overlays.send('hook:event', { type: 'quiet', on: !!minutes });
+  updateTrayMenu();
+}
 
 let menuOfPet = null;
 function openPetMenu(who, rect, bounds) {
@@ -179,7 +230,8 @@ function createSettingsWindow(view) {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      spellcheck: false
     }
   });
 
@@ -257,6 +309,9 @@ function updateTrayMenu() {
           ...(settings.dock.enabled ? [{ label: dockTexts(settings.language, process.platform)('menuThings'), submenu: thingsMenu(lend) }] : [])
         ]
       : []),
+    { type: 'separator' },
+    ...peaceMenu(lend),
+    { type: 'separator' },
     {
       label: zh ? '恢复系统原指针' : 'Restore System Cursor',
       click: () => mouse.helper.send('CURSOR_FORCE_RESTORE')
@@ -285,21 +340,21 @@ function createTray() {
   updateTrayMenu();
 }
 
-function registerAppHotkey() {
-  if (currentHotkey) {
+// What each of the hotkeys in the settings does.
+const ON_HOTKEY = {
+  hotkey: () => applySettingsPatch({ enabled: !settings.enabled }),
+  hideHotkey: () => hideAll(!hidden)
+};
+function registerHotkeys() {
+  for (const [key, act] of Object.entries(ON_HOTKEY)) {
+    if (hotkeys[key] === settings[key]) continue;
+    if (hotkeys[key]) globalShortcut.unregister(hotkeys[key]);
+    hotkeys[key] = null;
     try {
-      globalShortcut.unregister(currentHotkey);
-    } catch (_) {}
-    currentHotkey = null;
-  }
-  const accel = settings.hotkey || 'Alt+Shift+C';
-  try {
-    const ok = globalShortcut.register(accel, () => {
-      applySettingsPatch({ enabled: !settings.enabled });
-    });
-    if (ok) currentHotkey = accel;
-  } catch (err) {
-    console.error('[MeowCursor] Failed to register hotkey:', accel, err);
+      if (settings[key] && globalShortcut.register(settings[key], act)) hotkeys[key] = settings[key];
+    } catch (err) {
+      console.error('[MeowCursor] Failed to register hotkey:', settings[key], err);
+    }
   }
 }
 
@@ -360,14 +415,16 @@ function broadcastSettings() {
     settingsWindow.webContents.send('settings:updated', settings);
   }
   overlays.send('settings:updated', settings);
+  if (grip.win && !grip.win.isDestroyed()) grip.win.webContents.send('settings:updated', settings);
 }
 
 function applySettingsPatch(partial) {
-  const prevHotkey = settings.hotkey;
   const prevScreenshots = settings.showInScreenshots;
   const prevAutoLaunch = settings.startWithWindows;
 
   settings = complete(patched(settings, partial));
+  // Whoever switches one on wants to see it.
+  if (hidden && (partial.enabled || (partial.dock && partial.dock.enabled))) hideAll(false);
 
   saveSettings();
   broadcastSettings();
@@ -375,7 +432,7 @@ function applySettingsPatch(partial) {
   if (dockPets) dockPets.settle();
   updateTrayMenu();
 
-  if (settings.hotkey !== prevHotkey) registerAppHotkey();
+  registerHotkeys();
   if (settings.showInScreenshots !== prevScreenshots) overlays.protect();
   if (settings.startWithWindows !== prevAutoLaunch) applyAutoLaunch();
 
@@ -419,6 +476,20 @@ ipcMain.on('app:quit', () => quitCleanly());
 ipcMain.on('cursor:restore', () => mouse.helper.send('CURSOR_FORCE_RESTORE'));
 ipcMain.on('dock:tell', (ev, what, more) => dockPets && dockPets.told(overlays.of(ev.sender), what, more));
 ipcMain.on('grip:felt', (_ev, felt) => grip.felt(felt));
+// A file for a pet goes where deleted files go: one can put it back from there.
+ipcMain.on('grip:fed', async (ev, files) => {
+  const { win, overlay } = grip;
+  if (!settings.dock.eats || !win || win.isDestroyed() || ev.sender !== win.webContents || !overlay || !Array.isArray(files)) return;
+  grip.tell(overlay, { type: 'fed' });
+  for (const file of files) {
+    try {
+      await shell.trashItem(path.normalize(file));
+    } catch (err) {
+      console.warn('[MeowCursor] This file stays where it is:', err.message);
+      if (!overlay.win.isDestroyed()) grip.tell(overlay, { type: 'refused' });
+    }
+  }
+});
 ipcMain.handle('icons:allowed', () => !!desk && desk.allowed);
 ipcMain.on('icons:ask', () => desk && desk.helper.send('AX_REQUEST'));
 
@@ -433,12 +504,13 @@ app.on('activate', () => {
 
 app.whenReady().then(() => {
   loadSettings();
+  session.defaultSession.setSpellCheckerEnabled(false); // it would fetch a dictionary from the internet
 
   const initWindows = () => {
     overlays.build();
     createSettingsWindow();
     createTray();
-    registerAppHotkey();
+    registerHotkeys();
     mouse.helper.start();
     if (desk) desk.helper.start();
   };
@@ -461,6 +533,13 @@ app.whenReady().then(() => {
   screen.on('display-added', rebuildOverlays);
   screen.on('display-removed', rebuildOverlays);
   screen.on('display-metrics-changed', rebuildOverlays);
+
+  // Nobody looks at a locked screen.
+  for (const [what, on] of [['lock-screen', true], ['suspend', true], ['unlock-screen', false], ['resume', false]]) powerMonitor.on(what, () => overlays.send('hook:event', { type: 'dark', on }));
+  setInterval(() => {
+    reminders.pass(20);
+    greet();
+  }, 20000);
 
   topmostInterval = setInterval(() => {
     if ((settings.enabled || onDock()) && !isQuitting) overlays.settle();

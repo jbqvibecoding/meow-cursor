@@ -11,7 +11,8 @@
   let activeCategory = 'all'; // 'all' | 'cats' | 'dogs' | 'spiders' | 'small' | 'wild' | 'custom'
   let activeStyle = 'all'; // 'all' | one of Pets.ORDER: what they are drawn like
   let isAllStatesOpen = false;
-  let recordingHotkey = false;
+  const HOTKEYS = { hotkey: 'btnHotkey', hideHotkey: 'btnHideHotkey' };
+  let recording = null; // which of them waits for its keys
 
   // Interactive demo state for the persistent 3D clay diorama stage
   let forcedStageMode = null;
@@ -625,7 +626,8 @@
     updateWorkspaceHeader();
 
     // Persistent stage column
-    const hotkeyText = (settings.hotkey || 'Alt+Shift+C').replace(/\+/g, ' + ');
+    const keysOf = (which) => (settings[which] || '').replace(/\+/g, ' + ');
+    const hotkeyText = keysOf('hotkey');
     $('statusPill').classList.toggle('paused', !settings.enabled);
     $('statusPillText').textContent = settings.enabled
       ? zh
@@ -763,7 +765,12 @@
     $('toggleStartWithWin').checked = !!settings.startWithWindows;
     $('hotkeyTitle').textContent = dict.hotkeyTitle;
     $('hotkeyDesc').textContent = dict.hotkeyDesc;
-    $('btnHotkey').textContent = recordingHotkey ? dict.hotkeyRecording : hotkeyText;
+    $('hideHotkeyTitle').textContent = dict.hideHotkeyTitle;
+    $('hideHotkeyDesc').textContent = dict.hideHotkeyDesc;
+    for (const [which, button] of Object.entries(HOTKEYS)) {
+      $(button).textContent = recording === which ? dict.hotkeyRecording : keysOf(which);
+      $(button).classList.toggle('recording', recording === which);
+    }
     $('languageTitle').textContent = dict.languageTitle;
     $('languageDesc').textContent = dict.languageDesc;
     $('safetyTitle').textContent = zh ? '系统指针应急保护' : 'System cursor safety';
@@ -1604,39 +1611,38 @@
     );
 
     // Hotkey recorder
-    $('btnHotkey').addEventListener('click', () => {
-      recordingHotkey = !recordingHotkey;
-      $('btnHotkey').classList.toggle('recording', recordingHotkey);
-      syncUI();
-    });
+    for (const [which, button] of Object.entries(HOTKEYS)) {
+      $(button).addEventListener('click', () => {
+        recording = recording === which ? null : which;
+        syncUI();
+      });
+    }
 
     window.addEventListener('keydown', (e) => {
-      if (!recordingHotkey) return;
+      if (!recording) return;
       e.preventDefault();
       e.stopPropagation();
 
       if (e.key === 'Escape') {
-        recordingHotkey = false;
-        $('btnHotkey').classList.remove('recording');
+        recording = null;
         syncUI();
         return;
       }
-
-      const ignoreOnlyMods = ['Control', 'Shift', 'Alt', 'Meta'];
-      if (ignoreOnlyMods.includes(e.key)) return;
+      if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return;
 
       const parts = [];
       if (e.ctrlKey) parts.push('Control');
+      if (e.metaKey) parts.push(window.meowAPI && window.meowAPI.platform === 'darwin' ? 'Command' : 'Super');
       if (e.altKey) parts.push('Alt');
       if (e.shiftKey) parts.push('Shift');
-      const keyName = e.key.length === 1 ? e.key.toUpperCase() : e.key;
       if (parts.length === 0) parts.push('Alt');
-      parts.push(keyName);
+      // By the place on the keyboard: on a Mac, Alt and C type a Ç.
+      const letter = /^(?:Key|Digit)(.)$/.exec(e.code), arrow = /^Arrow(\w+)$/.exec(e.key);
+      parts.push(letter ? letter[1] : arrow ? arrow[1] : e.key === ' ' ? 'Space' : e.key.length === 1 ? e.key.toUpperCase() : e.key);
 
-      const accel = parts.join('+');
-      recordingHotkey = false;
-      $('btnHotkey').classList.remove('recording');
-      patchSettings({ hotkey: accel });
+      const which = recording;
+      recording = null;
+      patchSettings({ [which]: parts.join('+') });
     });
 
     // File import / drag-and-drop

@@ -48,7 +48,8 @@ function sound(w) {
   for (const r of w.residents) {
     const name = `${r.spec.id} ${r.mind.doing}`;
     assert.ok([r.x, r.y, r.vx, r.vy, r.squash, r.tilt, r.sway].every(Number.isFinite), `${name}: a number is broken`);
-    assert.ok(r.x > -1 && r.x < W + 1, `${name}: is at ${r.x}`);
+    const beyond = r.mode === 'floor' ? 1 : 60; // a hand at the edge of the screen holds it by the scruff, not by its feet
+    assert.ok(r.x > -beyond && r.x < W + beyond, `${name}: is at ${r.x}`);
     if (r.mode !== 'floor') continue;
     assert.ok(w.floors.includes(r.floor) || r.floor.kind === 'window', `${name}: stands on a floor of the past`);
     assert.ok(Math.abs(r.y - r.floor.y) < 0.01, `${name}: floats at ${r.y}, its floor is at ${r.floor.y}`);

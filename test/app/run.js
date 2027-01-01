@@ -21,7 +21,9 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // Settings of its own, so nothing of the user's is touched.
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'meow-'));
 app.setPath('userData', home);
-fs.writeFileSync(path.join(home, 'settings.json'), JSON.stringify({ showInScreenshots: true, sounds: false, ...scene.settings }));
+// (Nothing for the time of the year, unless a scene wants it: it would look different every day.)
+const { dock, ...others } = scene.settings || {};
+fs.writeFileSync(path.join(home, 'settings.json'), JSON.stringify({ showInScreenshots: true, sounds: false, ...others, dock: { season: false, ...dock } }));
 
 const fakes = {};
 if (!real) {
@@ -50,6 +52,7 @@ if (!real) {
   FakeHelper.canDesk = true;
   require('../../src/main/hook').Helper = FakeHelper;
 }
+if (scene.before) app.whenReady().then(scene.before); // runs before the app is ready in its turn
 require('../../src/main/index.js');
 
 const wait = (seconds) => new Promise((r) => setTimeout(r, seconds * 1000));

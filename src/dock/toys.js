@@ -575,7 +575,7 @@
           b.nod = (p.bows ? 0.02 : 0.2) * k + 0.035 * k * chew;
           if ((next -= mind.dt) <= 0) {
             next = 0.34;
-            w.effects.add('crumb', at.x + (w.dice() - 0.5) * 10, at.y - 6 * w.scale, { vx: (w.dice() - 0.5) * 90, vy: -70 - 50 * w.dice(), size: w.scale });
+            w.effects.add('crumb', at.x + (w.dice() - 0.5) * 10, at.y - 6 * w.scale, { vx: (w.dice() - 0.5) * 90, vy: -70 - 50 * w.dice(), size: w.scale, colour: at.crumbs });
             if (w.pointer.idle < 8) w.play(null, 'munch');
           }
           if (done(t / seconds) === false) break;

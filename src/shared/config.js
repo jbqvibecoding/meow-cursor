@@ -79,6 +79,15 @@ const DEFAULT_SETTINGS = {
     climb: true, // they stand on windows too
     friends: true, // they play with each other
     music: true, // they listen when something plays
+    season: true, // snow, solar terms, New Year
+    eats: false, // a file that is dropped on one goes to the Recycle Bin or the Trash
+    reminders: {
+      // after so many minutes at the computer one of them says it
+      water: { on: false, every: 60 },
+      stand: { on: false, every: 45 },
+      eyes: { on: false, every: 20 },
+      own: { on: false, every: 30, text: '' }
+    },
     toys: {
       ball: 'none', // 'none' | 'yarn' | 'rubber' | 'tennis'
       bowl: { on: false, at: 0.12, times: ['08:00', '18:00'] }, // at = how far from the left end of the Dock, 0 .. 1
@@ -90,7 +99,10 @@ const DEFAULT_SETTINGS = {
   sounds: true,
   volume: 0.6,
   startWithWindows: false,
-  hotkey: 'Alt+Shift+C'
+  hotkey: 'Alt+Shift+C', // the pet on the pointer on and off
+  hideHotkey: 'Alt+Shift+H', // everything out of sight, and back
+
+  greeted: '' // the last day on which the pets said what day it is
 };
 
 const I18N = {
@@ -172,7 +184,9 @@ const I18N = {
     startWithMacDesc: '登录 macOS 时自动运行',
     startWithLinuxDesc: '登录桌面环境时自动运行',
     hotkeyTitle: '全局快捷键',
-    hotkeyDesc: '一键暂停/恢复（开会或游戏前很方便）',
+    hotkeyDesc: '一键开关指针宠物',
+    hideHotkeyTitle: '全部隐藏',
+    hideHotkeyDesc: '指针宠物和其他宠物一起藏起来，再按一次回来',
     hotkeyRecording: '请按下组合键...',
     languageTitle: '界面语言',
     languageDesc: '切换中文或 English',
@@ -223,6 +237,37 @@ const I18N = {
       climb: ['爬窗口', '自己会爬上去，也可以把它放上去'],
       friends: ['互相来往', '碰鼻子、舔毛、追着跑，困了挨着睡'],
       music: ['听歌', '电脑放音乐时坐着摇'],
+      season: ['应景', '节气、下雪天和新年有点小布置'],
+      reminders: '提醒',
+      remindersDesc: '只算你坐在电脑前的时间，离开 5 分钟就重新计时。全屏、安静或隐藏时先不打扰',
+      water: ['喝水', '喝口水吧'],
+      stand: ['起身', '坐了好久啦，起来走走吧'],
+      eyes: ['看远处', '看看远处，歇歇眼睛'],
+      own: ['自己写一条', '比如：该接孩子了'],
+      every: ['每', '分钟'],
+      eats: ['喂文件', '把文件拖到宠物身上松手，它就替你丢进{trash}。默认关闭'],
+      eatsAsk: '打开后，拖到宠物身上松手的文件会进{trash}。\n\n不会彻底删除：吃错了，去{trash}里还原就行。\n\n要打开吗？',
+      // What they say on certain days: on the one that begins a solar term, from 春分 (the spring equinox) on, and on festivals
+      days: {
+        terms: [
+          '春分，白天黑夜一样长', '清明，出去走走吧', '谷雨，喝杯新茶', '立夏啦，可以吃冰的了', '小满，刚刚好就很好', '芒种，忙归忙，记得歇会儿', '夏至，今天白天最长', '小暑，多喝水',
+          '大暑，找个凉快地方趴着', '立秋了，晚上会凉一点', '处暑，大热天要走了', '白露，早晚加件衣服', '秋分，白天黑夜又一样长', '寒露，别着凉', '霜降，柿子红了', '立冬，北方饺子南方汤',
+          '小雪，说不定真会下雪', '大雪，窝着最舒服', '冬至快乐，饺子还是汤圆？', '小寒，抱紧热水袋', '大寒，再熬一熬就立春了', '立春啦，春天来了', '雨水，出门带把伞', '惊蛰，小虫子都醒了'
+        ],
+        newYearEve: '今年最后一天，辛苦啦',
+        newYear: '新年快乐！',
+        springEve: '除夕啦，回家吃饭',
+        springFestival: '过年好！恭喜发财',
+        lanterns: '元宵节，吃汤圆',
+        dragonBoat: '端午安康，给我留个粽子',
+        qixi: '今天七夕，抱抱',
+        midAutumn: '中秋快乐，今晚月亮好圆',
+        christmas: '圣诞快乐！'
+      },
+      quiet: '安静一小时',
+      quietTill: '安静到 {time}',
+      hide: '全部隐藏',
+      show: '全部显示',
       things: '玩具和家当',
       thingsDesc: '{bar}上的东西都能拖着换地方，点一下食盆会添粮',
       ball: '球',
@@ -330,7 +375,9 @@ const I18N = {
     startWithLinuxTitle: 'Start at login',
     startWithLinuxDesc: 'Creates an XDG autostart entry for your desktop session',
     hotkeyTitle: 'Hotkey',
-    hotkeyDesc: 'Turns it on and off instantly',
+    hotkeyDesc: 'Turns the pet on your pointer on and off',
+    hideHotkeyTitle: 'Hide everything',
+    hideHotkeyDesc: 'All pets go out of sight; press it again and they are back',
     hotkeyRecording: 'Press shortcut...',
     languageTitle: 'Language',
     languageDesc: 'Switch between Chinese and English',
@@ -381,6 +428,39 @@ const I18N = {
       climb: ['Climb windows', 'They go up by themselves, or you put them there'],
       friends: ['Be friends', 'They sniff, wash and chase each other, and sleep side by side'],
       music: ['Listen to music', 'They sit and sway while your computer plays'],
+      season: ['Seasons', 'Something small for snowy days, solar terms and New Year'],
+      reminders: 'Reminders',
+      remindersDesc: 'Only time at the computer counts; after five minutes away it starts anew. Never in full screen, in a quiet hour, or while hidden',
+      water: ['Drink', 'Time for a sip of water'],
+      stand: ['Get up', 'You have been sitting for long. Take a little walk'],
+      eyes: ['Rest your eyes', 'Look out of the window for a moment'],
+      own: ['One of your own', 'For example: fetch the kids'],
+      every: ['every', 'minutes'],
+      eats: ['Feed them files', 'Drop a file on a pet and it goes to the {trash}. Off unless you want it'],
+      eatsAsk: 'From now on, a file that you drop on a pet goes to the {trash}.\n\nNothing is deleted for good: you can put it back from there.\n\nSwitch it on?',
+      days: {
+        terms: [
+          'Spring equinox: day and night are equally long', 'Clear and Bright (清明): a good day for a walk', 'Grain Rain (谷雨): a cup of fresh tea?', 'Start of Summer (立夏): time for ice cream',
+          'Grain Buds (小满): almost full is full enough', 'Grain in Ear (芒种): busy days, do take a break', 'Summer solstice: the longest day', 'Minor Heat (小暑): drink enough',
+          'Major Heat (大暑): lie down somewhere cool', 'Start of Autumn (立秋): the evenings get cooler', 'End of Heat (处暑): the worst is over', 'White Dew (白露): take a jacket',
+          'Autumn equinox: day and night are equally long again', 'Cold Dew (寒露): keep warm', 'Frost’s Descent (霜降): the persimmons are ripe', 'Start of Winter (立冬): dumplings or soup?',
+          'Minor Snow (小雪): perhaps it will snow', 'Major Snow (大雪): best to stay curled up', 'Winter solstice: the longest night', 'Minor Cold (小寒): hug a hot-water bottle',
+          'Major Cold (大寒): spring is two weeks away', 'Start of Spring (立春): here it comes', 'Rain Water (雨水): take an umbrella', 'Awakening of Insects (惊蛰): the bugs are up'
+        ],
+        newYearEve: 'The last day of the year. Well done!',
+        newYear: 'Happy New Year!',
+        springEve: 'Lunar New Year’s Eve: dinner with the family!',
+        springFestival: 'Happy Lunar New Year!',
+        lanterns: 'Lantern Festival: sweet dumplings!',
+        dragonBoat: 'Dragon Boat Festival: save me a rice dumpling',
+        qixi: 'Qixi, the Chinese Valentine’s Day: a hug?',
+        midAutumn: 'Mid-Autumn Festival: look at that moon',
+        christmas: 'Merry Christmas!'
+      },
+      quiet: 'Quiet for an hour',
+      quietTill: 'Quiet until {time}',
+      hide: 'Hide everything',
+      show: 'Show everything',
       things: 'Toys and furniture',
       thingsDesc: 'Drag them to another place on the {bar}. A click fills the bowl',
       ball: 'Ball',

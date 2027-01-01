@@ -42,6 +42,12 @@
       [0, 1].forEach((i) => $('dockBowl' + i).addEventListener('change', (e) => this.patch({ toys: { bowl: { times: [0, 1].map((k) => (k === i ? e.target.value : toys().bowl.times[k] || '')) } } })));
       $('dockBedFrom').addEventListener('change', (e) => e.target.value && this.patch({ toys: { bed: { from: e.target.value } } }));
       $('dockBedTo').addEventListener('change', (e) => e.target.value && this.patch({ toys: { bed: { to: e.target.value } } }));
+      this.reminders = Object.fromEntries(['water', 'stand', 'eyes', 'own'].map((what) => [what, this.reminder(what)]));
+      // What leaves the desktop has to be wanted: one is asked before.
+      $('toggleDockEats').addEventListener('change', (e) => {
+        if (e.target.checked && !globalScope.confirm(this.say('eatsAsk'))) e.target.checked = false;
+        this.patch({ eats: e.target.checked });
+      });
       this.hand();
     }
     get cards() {
@@ -76,8 +82,9 @@
       $('rangeDockScale').value = Math.round(s.scale * 100);
       $('dockEnergyLabel').textContent = this.say('energy');
       this.tabs($('dockEnergy'), ['calm', 'normal', 'lively'].map((k) => [k, this.say(k)]), s.energy, (energy) => this.patch({ energy }));
-      this.toggles($('dockToggles'), ['touch', 'icons', 'climb', 'friends', 'music'], s);
+      this.toggles($('dockToggles'), ['touch', 'icons', 'climb', 'friends', 'music', 'season'], s);
       this.things(s.toys);
+      this.favours(s);
       const [title, desc] = this.say('exact');
       $('dockExactTitle').textContent = title;
       $('dockExactDesc').textContent = desc;
@@ -117,6 +124,50 @@
         b.addEventListener('click', () => this.world && this.world.hear({ kind: 'play', what, index: what === 'treat' ? this.chosen : undefined }));
         gifts.appendChild(b);
       }
+    }
+    // One thing they may remind of: its switch, its minutes, and what they say. The card stays, or typing would be cut short.
+    reminder(what) {
+      const card = make('div', 'mini-toggle-card tall'), words = make('div'), sw = make('label', 'switch switch-sm'), box = make('input'), title = make('div', 'mini-toggle-title');
+      const row = make('div', 'dock-times'), every = make('span'), minutes = make('input'), unit = make('span'), own = what === 'own', text = own ? make('input', 'dock-words') : make('div', 'mini-toggle-sub');
+      const patch = (change) => this.patch({ reminders: { [what]: change } });
+      box.type = 'checkbox';
+      box.dataset.key = what;
+      box.addEventListener('change', () => patch({ on: box.checked }));
+      Object.assign(minutes, { type: 'number', min: 1, max: 480, step: 5 });
+      minutes.addEventListener('change', () => {
+        minutes.value = Math.max(1, Math.min(480, Math.round(Number(minutes.value)) || 30));
+        patch({ every: Number(minutes.value) });
+      });
+      if (own) {
+        text.type = 'text';
+        text.maxLength = 60;
+        text.addEventListener('change', () => patch(text.value.trim() ? { text: text.value.trim(), on: true } : { text: '', on: false }));
+      }
+      sw.append(box, make('span', 'slider'));
+      words.append(title, ...(own ? [] : [text]));
+      row.append(every, minutes, unit);
+      card.append(words, sw, ...(own ? [text] : []), row);
+      $('dockReminders').appendChild(card);
+      return { box, title, text, every, minutes, unit };
+    }
+    favours(s) {
+      const set = (el, v) => el !== document.activeElement && (el.value = v), [every, minutes] = this.say('every');
+      $('dockRemindersTitle').textContent = this.say('reminders');
+      $('dockRemindersDesc').textContent = this.say('remindersDesc');
+      for (const [what, r] of Object.entries(this.reminders)) {
+        const [title, text] = this.say(what), now = s.reminders[what];
+        r.title.textContent = title;
+        r.every.textContent = every;
+        r.unit.textContent = minutes;
+        r.box.checked = now.on;
+        set(r.minutes, now.every);
+        if (what === 'own') {
+          r.text.placeholder = text;
+          set(r.text, now.text);
+        } else r.text.textContent = text;
+      }
+      this.say('eats').forEach((text, i) => ($(['dockEatsTitle', 'dockEatsDesc'][i]).textContent = text));
+      $('toggleDockEats').checked = s.eats;
     }
     toggles(wrap, keys, s) {
       wrap.textContent = '';

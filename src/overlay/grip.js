@@ -10,8 +10,23 @@
   window.addEventListener('mouseup', say('up'));
   window.addEventListener('contextmenu', say('menu')); // when the system thinks that it is time for one
 
+  // Files for a pet that eats them. Told that it gets a copy the other side leaves the file alone: we take it away ourselves.
+  let eats = false;
+  for (const type of ['dragenter', 'dragover'])
+    window.addEventListener(type, (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = eats && e.dataTransfer.types.includes('Files') ? 'copy' : 'none';
+    });
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    if (eats && e.dataTransfer.files.length) api.feed([...e.dataTransfer.files]);
+  });
+
   // Where the system's arrow is gone the pet on the pointer shows what there is to show; otherwise it becomes a hand.
-  const dress = (s) => document.body.classList.toggle('hand', !s.enabled || s.pointerMode === 'own');
+  const dress = (s) => {
+    document.body.classList.toggle('hand', !s.enabled || s.pointerMode === 'own');
+    ({ eats } = s.dock);
+  };
   api.getSettings().then(dress);
   api.onSettingsUpdated(dress);
 })();

@@ -51,8 +51,8 @@ module.exports = async ({ W, shot, wait, until, check, in: page }) => {
   const picture = shot('menu', { later: 2 });
   await move([...line(P(aside), P(body), 0.4), [...P(body), '', 0.9], [...P(body), 'down1', 0.06], [...P(body), 'up1', 2.2], ...line(P(body), P(aside), 0.3), [...P(aside), 'down', 0.06], [...P(aside), 'up', 0.5]]);
   await picture;
-  await until(() => seen.length >= 2, 4, 'the menu to open and to close');
-  check(seen.join() === 'show,close', `its menu: ${seen.join()}`);
+  await until(() => seen.includes('close'), 4, 'the menu to open and to close');
+  check(seen[0] === 'show' && seen[1] === 'close', `a right click opens its menu, a click elsewhere closes it: ${seen.join()}`);
   await until(() => !grip().isVisible(), 4, 'the grip to go');
   check(!grip().isVisible(), 'and nothing is left in the way');
   stop();

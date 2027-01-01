@@ -30,6 +30,14 @@ class DockPets {
     for (const o of this.overlays.alive()) if (o.listens && (index == null || (o.who || []).includes(index))) this.say(o, { kind: 'play', what, index });
   }
 
+  // One of them says something. False if nobody can: nobody lives there, or a full screen hides them.
+  tellUser(text, seconds) {
+    const o = this.overlays.alive().find((v) => v.listens && (v.who || []).length && !(this.settings().hideInFullscreen && this.desk.isFull(v.display.bounds)));
+    if (!o || !this.settings().dock.enabled) return false;
+    this.say(o, { kind: 'say', text, seconds });
+    return true;
+  }
+
   // The screen with the Dock. Where every screen has a taskbar, the main one.
   home() {
     const all = this.overlays.alive(), bar = (o) => {
@@ -41,8 +49,8 @@ class DockPets {
   }
   // Everybody knows who lives on its screen.
   settle() {
-    const home = this.home(), all = this.overlays.alive(), { enabled, touch } = this.settings().dock;
-    if (enabled && touch) this.grip.prepare();
+    const home = this.home(), all = this.overlays.alive(), { enabled, touch, eats } = this.settings().dock;
+    if (enabled && (touch || eats)) this.grip.prepare();
     else this.grip.close();
     for (const [i, id] of this.away) if (!all.some((o) => o.display.id === id) || (home && id === home.display.id)) this.away.delete(i);
     for (const o of all) {

@@ -43,8 +43,9 @@
 
   // ---- the clock. While something happens there is a picture for every refresh of the screen; while everything sleeps
   // the page does too, and wakes up as soon as the mouse moves.
-  let frame = 0, timer = 0, last = performance.now(), shown = 0;
+  let frame = 0, timer = 0, last = performance.now(), shown = 0, dark = false;
   function wake() {
+    if (dark) return;
     if (timer) {
       clearTimeout(timer);
       timer = 0;
@@ -114,6 +115,13 @@
     meowAPI.onSettingsUpdated(applySettings);
     meowAPI.onHookEvent((ev) => {
       if (!ev) return;
+      if (ev.type === 'dark') {
+        // The screen is locked or the computer goes to sleep: nobody is looking.
+        dark = ev.on;
+        last = performance.now();
+        return wake();
+      }
+      if (ev.type === 'down') dark = false; // whoever clicks is there, whatever we have been told
       pointerPet.event(ev);
       dock.event(ev);
       if (pointerPet.near() || dock.residents.length) wake();

@@ -296,6 +296,22 @@
               </div>
             </div>
           </div>
+
+          <div class="studio-card">
+            <div class="row-title" id="dockRemindersTitle"></div>
+            <div class="row-sub" id="dockRemindersDesc"></div>
+            <div class="dual-toggles" id="dockReminders"></div>
+          </div>
+
+          <div class="studio-card">
+            <div class="setting-row">
+              <div>
+                <div class="row-title" id="dockEatsTitle"></div>
+                <div class="row-sub" id="dockEatsDesc"></div>
+              </div>
+              <label class="switch"><input type="checkbox" id="toggleDockEats" /><span class="slider"></span></label>
+            </div>
+          </div>
         </section>
 
         <section class="view-pane" id="viewActions">
@@ -490,6 +506,14 @@
 
             <div class="setting-row">
               <div>
+                <div class="row-title" id="hideHotkeyTitle"></div>
+                <div class="row-sub" id="hideHotkeyDesc"></div>
+              </div>
+              <button class="hotkey-pill" id="btnHideHotkey" type="button"></button>
+            </div>
+
+            <div class="setting-row">
+              <div>
                 <div class="row-title" id="languageTitle">界面语言</div>
                 <div class="row-sub" id="languageDesc">切换中文或 English</div>
               </div>
@@ -560,6 +584,10 @@
   <script src="../dock/toys.js"></script>
   <script src="../dock/home.js"></script>
   <script src="../dock/music.js"></script>
+  <script src="../dock/notes.js"></script>
+  <script src="../dock/files.js"></script>
+  <script src="../shared/almanac.js"></script>
+  <script src="../dock/season.js"></script>
   <script src="./stage.js"></script>
   <script src="./dockPage.js"></script>
   <script src="./app.js"></script>

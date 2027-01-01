@@ -27,7 +27,7 @@
       }
     }
     on() {
-      return !!this.world.settings.music && this.world.awake();
+      return !!this.world.settings.music && this.world.awake() && !this.world.quiet;
     }
     whims(mind) {
       return this.plays && this.on() ? [['listen', 9, () => this.listen(mind)]] : [];

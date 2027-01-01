@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('meowAPI', {
   platform: process.platform,
@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('meowAPI', {
   },
   tellDock: (what, more) => ipcRenderer.send('dock:tell', what, more),
   felt: (ev) => ipcRenderer.send('grip:felt', ev),
+  feed: (files) => ipcRenderer.send('grip:fed', files.map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
   // macOS: may we know exactly where the icons of the Dock are? askForIcons shows the system's question.
   iconsAllowed: () => ipcRenderer.invoke('icons:allowed'),
   askForIcons: () => ipcRenderer.send('icons:ask'),

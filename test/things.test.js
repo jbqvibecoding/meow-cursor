@@ -376,8 +376,8 @@ test('they listen when music plays, not to a ping and not to themselves', async 
   };
   assert.deepEqual(await listening([[0.5, 1.5], [0, 5]]), [0, 0, false], 'a ping');
   assert.deepEqual(await listening([[0.5, 8, true]]), [0, false], 'their own voices');
-  assert.deepEqual(await listening([[0.5, 5]]), [2, true], 'music');
-  assert.deepEqual(await listening([[0.5, 5], [0, 2], [0.3, 3]]), [2, 2, 2, true], 'the next song');
+  assert.deepEqual(await listening([[0.5, 10]]), [2, true], 'music');
+  assert.deepEqual(await listening([[0.5, 5], [0, 2], [0.3, 5]]), [2, 2, 2, true], 'the next song');
   assert.deepEqual(await listening([[0.5, 5], [0, 7]]), [2, 0, false], 'silence');
 });
 

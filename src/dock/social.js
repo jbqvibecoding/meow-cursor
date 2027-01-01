@@ -226,7 +226,7 @@
     }
     step(dt) {
       const w = this.world;
-      if (!w.settings.friends || !w.awake() || w.residents.length < 2 || (this.next -= dt) > 0) return;
+      if (!w.settings.friends || !w.awake() || w.quiet || w.residents.length < 2 || (this.next -= dt) > 0) return;
       this.next = 1.5;
       const free = w.residents.filter((r) => r.pet && r.mind.free), pairs = [];
       for (const a of free) for (const b of free) if (a !== b && a.floor === b.floor && Math.abs(a.x - b.x) < 800 * w.scale) pairs.push([a, b]);

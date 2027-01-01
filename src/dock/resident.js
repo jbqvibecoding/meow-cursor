@@ -54,7 +54,7 @@
         y: this.y,
         scale: w.scale,
         dpr: w.dpr,
-        style: { ...w.style, presetId: this.card.presetId, wears: this.card.wears },
+        style: { ...w.style, presetId: this.card.presetId, wears: w.wearsOf(this) },
         awakeFor: 40,
         onSound: (event) => this.says(event)
       });
@@ -67,6 +67,10 @@
     free() {
       if (this.pet) this.pet.free();
       this.pet = null;
+    }
+    dress() {
+      this.pet.style.wears = this.world.wearsOf(this);
+      this.pet.dress();
     }
     // Only what somebody does to it makes a sound; what it does by itself would soon be annoying.
     says(event) {
