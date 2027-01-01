@@ -1,6 +1,6 @@
 {
   "name": "meow-cursor",
-  "version": "2.3.0",
+  "version": "3.0.0",
   "description": "Free, offline, open-source 3D polymer-clay animated desktop pet cursor companion for Windows, macOS & Linux — 22 animals, 54 official 3D clay looks, 8-frame running claymation, 22 bespoke 3D clay props, 22 signature cursor interactions & synthesized sounds.",
   "author": "Lergo55",
   "license": "MIT",
@@ -14,10 +14,9 @@
     "build:engines": "node scripts/build-engines.js",
     "build:hook": "node scripts/build-hook.js",
     "build:icon": "node scripts/make-icon.js",
-    "build:exe": "npm run build:hook && npm run build:icon && electron-builder --win portable",
-    "build:win": "npm run build:hook && npm run build:icon && electron-builder --win portable",
-    "build:mac": "npm run build:hook && npm run build:icon && electron-builder --mac",
-    "build:linux": "npm run build:hook && npm run build:icon && electron-builder --linux",
+    "build:win": "npm run build:hook && npm run build:icon && electron-builder --config electron-builder.config.js --win",
+    "build:mac": "npm run build:hook && npm run build:icon && electron-builder --config electron-builder.config.js --mac",
+    "build:linux": "npm run build:hook && npm run build:icon && electron-builder --config electron-builder.config.js --linux",
     "test": "node --test \"test/*.test.js\"",
     "sheet": "electron test/sheet/run.js",
     "scene": "electron test/app/run.js",
@@ -26,118 +25,6 @@
   },
   "devDependencies": {
     "electron": "^35.1.5",
-    "electron-builder": "^25.1.8"
-  },
-  "build": {
-    "appId": "com.meowcursor.app",
-    "productName": "MeowCursor",
-    "copyright": "Copyright © 2026 MeowCursor Contributors (MIT License)",
-    "directories": {
-      "output": "dist",
-      "buildResources": "build"
-    },
-    "files": [
-      "src/**/*",
-      "package.json"
-    ],
-    "extraResources": [
-      {
-        "from": "presets",
-        "to": "presets"
-      }
-    ],
-    "win": {
-      "icon": "build/icon.ico",
-      "signAndEditExecutable": false,
-      "extraResources": [
-        {
-          "from": "native/bin",
-          "to": "native/bin",
-          "filter": [
-            "win-hook.exe"
-          ]
-        }
-      ],
-      "target": [
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
-        }
-      ]
-    },
-    "portable": {
-      "artifactName": "MeowCursor-${version}-Portable.exe"
-    },
-    "mac": {
-      "icon": "build/icon.icns",
-      "category": "public.app-category.utilities",
-      "identity": null,
-      "hardenedRuntime": false,
-      "extraResources": [
-        {
-          "from": "native/bin",
-          "to": "native/bin",
-          "filter": [
-            "mac-hook"
-          ]
-        }
-      ],
-      "extendInfo": {
-        "NSAccessibilityUsageDescription": "MeowCursor uses Accessibility permission to react to clicks, scrolling, and volume keys with your desktop pet."
-      },
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        },
-        {
-          "target": "zip",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        }
-      ],
-      "artifactName": "MeowCursor-${version}-macOS-${arch}.${ext}"
-    },
-    "linux": {
-      "icon": "build/icons",
-      "category": "Utility",
-      "maintainer": "Lergo55 <https://github.com/Lergo55/meow-cursor>",
-      "extraResources": [
-        {
-          "from": "native/bin",
-          "to": "native/bin",
-          "filter": [
-            "linux-hook"
-          ]
-        }
-      ],
-      "desktop": {
-        "Name": "MeowCursor",
-        "Comment": "3D polymer-clay animated desktop pet cursor companion",
-        "Categories": "Utility;"
-      },
-      "target": [
-        {
-          "target": "AppImage",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "deb",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "artifactName": "MeowCursor-${version}-Linux-${arch}.${ext}"
-    }
+    "electron-builder": "^26.18.0"
   }
 }

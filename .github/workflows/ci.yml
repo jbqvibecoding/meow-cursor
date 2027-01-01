@@ -1,5 +1,5 @@
-# Every push is compiled, tested and packaged on real Windows, macOS and Linux desktops. The packages and the pictures the
-# tests take are kept with the run for two weeks.
+# Every push is compiled, tested, packed, installed and started on real Windows, macOS and Linux desktops. The packages are kept
+# with the run for three months, the pictures the tests take for two weeks.
 name: CI
 
 on:
@@ -32,8 +32,8 @@ jobs:
           - { name: macOS, os: macos-latest, id: mac }
           - { name: Linux, os: ubuntu-latest, id: linux }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -75,45 +75,49 @@ jobs:
           SOFTWARE_GL: 1
         run: for s in pointer manners dock things desktop days; do xvfb-run -a -s '-screen 0 1280x720x24' npx electron --no-sandbox test/app/run.js $s shots || failed=1; done; exit ${failed:-0}
 
-      - name: Package for Windows
-        if: matrix.id == 'win'
-        run: npx electron-builder --win portable --publish never
-      - name: Package for macOS
-        if: matrix.id == 'mac'
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --mac --arm64 --x64 --publish never
-      - name: Package for Linux
-        if: matrix.id == 'linux'
-        run: npx electron-builder --linux --x64 --publish never
+      # Packed even if something above has gone wrong, but only kept if nothing has.
+      - name: Pack it
+        if: ${{ !cancelled() }}
+        run: npx electron-builder --config electron-builder.config.js --${{ matrix.id }} --publish never
+      - name: Install, start, close and remove what was packed (Windows, macOS)
+        if: matrix.id != 'linux' && !cancelled()
+        run: npx electron test/packaged.js dist shots
+      - name: Start and close what was packed (Linux)
+        if: matrix.id == 'linux' && !cancelled()
+        run: xvfb-run -a -s '-screen 0 1280x720x24' npx electron --no-sandbox test/packaged.js dist shots
 
       - name: Keep the pictures
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: shots-${{ matrix.id }}
           path: shots
           if-no-files-found: ignore
           retention-days: 14
-      - name: Keep the packages
-        uses: actions/upload-artifact@v4
-        with:
-          name: meowcursor-${{ matrix.id }}
-          path: |
-            dist/*.exe
-            dist/*.dmg
-            dist/*.zip
-            dist/*.AppImage
-            dist/*.deb
-          retention-days: 14
+      # Each file by itself and not zipped: one takes the one for one's own computer.
+      - if: matrix.id == 'win'
+        uses: actions/upload-artifact@v7
+        with: { path: dist/*-Windows-Setup.exe, archive: false, retention-days: 90 }
+      - if: matrix.id == 'win'
+        uses: actions/upload-artifact@v7
+        with: { path: dist/*-Windows-Portable.exe, archive: false, retention-days: 90 }
+      - if: matrix.id == 'mac'
+        uses: actions/upload-artifact@v7
+        with: { path: dist/*-macOS-arm64.dmg, archive: false, retention-days: 90 }
+      - if: matrix.id == 'mac'
+        uses: actions/upload-artifact@v7
+        with: { path: dist/*-macOS-x64.dmg, archive: false, retention-days: 90 }
+      - if: matrix.id == 'linux'
+        uses: actions/upload-artifact@v7
+        with: { path: dist/*.AppImage, archive: false, retention-days: 90 }
 
   engines:
     name: Engines
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - name: The tests the engines came with

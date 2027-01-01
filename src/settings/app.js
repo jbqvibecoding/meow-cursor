@@ -776,6 +776,9 @@
     $('safetyTitle').textContent = zh ? '系统指针应急保护' : 'System cursor safety';
     $('safetyDesc').textContent = zh ? '如果原生指针异常隐藏，点击按钮可立即还原' : 'Instantly restore your native OS cursor anytime';
     $('btnRestoreCursor').textContent = dict.restoreCursorBtn;
+    const version = new URLSearchParams(location.search).get('version') || '';
+    $('brandVersion').textContent = version.replace(/\.\d+$/, '');
+    $('aboutVersion').textContent = `v${version}`;
     $('aboutSub').textContent = zh
       ? `100% 本地离线 · 免费开源 · ${Pets.all.length} 只宠物 · Win / macOS / Linux`
       : `100% offline · Open source · ${Pets.all.length} pets · Win / macOS / Linux`;

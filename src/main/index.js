@@ -1,6 +1,5 @@
 const path = require('path');
 const fs = require('fs');
-const os = require('os');
 const {
   app,
   BrowserWindow,
@@ -24,6 +23,7 @@ const { Grip } = require('./grip');
 const { DockPets } = require('./dockPets');
 const { thingsMenu, peaceMenu, petMenu, beside } = require('./dockMenu');
 const { Reminders } = require('./reminders');
+const { Autostart, NAME } = require('./autostart');
 const { greetingOn } = require('../shared/almanac');
 
 const IS_WIN = process.platform === 'win32';
@@ -47,6 +47,9 @@ if (!gotLock) {
   app.quit();
   process.exit(0);
 }
+
+const autostart = new Autostart({ app });
+if (IS_WIN) app.setAppUserModelId(NAME); // the same as the shortcut in the start menu has
 
 let settings = complete({});
 let settingsWindow = null;
@@ -235,7 +238,7 @@ function createSettingsWindow(view) {
     }
   });
 
-  settingsWindow.loadFile(path.join(__dirname, '..', 'settings', 'index.html'));
+  settingsWindow.loadFile(path.join(__dirname, '..', 'settings', 'index.html'), { query: { version: app.getVersion() } });
   if (view) settingsWindow.webContents.once('did-finish-load', () => settingsWindow.webContents.send('settings:view', view));
 
   settingsWindow.on('close', (e) => {
@@ -249,7 +252,7 @@ function createSettingsWindow(view) {
   });
 }
 
-// ==================== TRAY & HOTKEY & AUTO-START ====================
+// ==================== TRAY & HOTKEYS ====================
 function buildWindowIcon() {
   const p = path.join(__dirname, '..', 'assets', 'app-icon.png');
   if (fs.existsSync(p)) {
@@ -358,58 +361,6 @@ function registerHotkeys() {
   }
 }
 
-function applyLinuxAutoLaunch(enabled) {
-  const configHome = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
-  const autoDir = path.join(configHome, 'autostart');
-  const desktopFile = path.join(autoDir, 'meowcursor.desktop');
-
-  if (!enabled) {
-    if (fs.existsSync(desktopFile)) fs.unlinkSync(desktopFile);
-    return;
-  }
-
-  fs.mkdirSync(autoDir, { recursive: true });
-  const execCmd = process.env.APPIMAGE
-    ? `"${process.env.APPIMAGE}"`
-    : app.isPackaged
-    ? `"${process.execPath}"`
-    : `"${process.execPath}" "${path.resolve(__dirname, '..', '..')}"`;
-
-  const content = [
-    '[Desktop Entry]',
-    'Type=Application',
-    'Version=1.0',
-    'Name=MeowCursor',
-    'Comment=3D Polymer-Clay Desktop Pet Cursor Companion',
-    `Exec=${execCmd}`,
-    'Terminal=false',
-    'Categories=Utility;',
-    'X-GNOME-Autostart-enabled=true'
-  ].join('\n') + '\n';
-
-  fs.writeFileSync(desktopFile, content, 'utf8');
-}
-
-function applyAutoLaunch() {
-  try {
-    if (IS_LINUX) {
-      applyLinuxAutoLaunch(!!settings.startWithWindows);
-      return;
-    }
-    if (app.isPackaged) {
-      app.setLoginItemSettings({ openAtLogin: !!settings.startWithWindows });
-    } else {
-      app.setLoginItemSettings({
-        openAtLogin: !!settings.startWithWindows,
-        path: process.execPath,
-        args: [path.resolve(__dirname, '..', '..')]
-      });
-    }
-  } catch (err) {
-    console.error('[MeowCursor] Auto-launch toggle error:', err);
-  }
-}
-
 function broadcastSettings() {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.webContents.send('settings:updated', settings);
@@ -434,7 +385,7 @@ function applySettingsPatch(partial) {
 
   registerHotkeys();
   if (settings.showInScreenshots !== prevScreenshots) overlays.protect();
-  if (settings.startWithWindows !== prevAutoLaunch) applyAutoLaunch();
+  if (settings.startWithWindows !== prevAutoLaunch) autostart.set(!!settings.startWithWindows);
 
   return settings;
 }
@@ -504,11 +455,16 @@ app.on('activate', () => {
 
 app.whenReady().then(() => {
   loadSettings();
+  if (settings.startWithWindows && !autostart.still()) {
+    settings.startWithWindows = false;
+    saveSettings();
+  }
   session.defaultSession.setSpellCheckerLanguages([]); // or it fetches a dictionary from the internet as soon as it has started
 
   const initWindows = () => {
     overlays.build();
-    createSettingsWindow();
+    if (!autostart.byComputer) createSettingsWindow();
+    else if (IS_MAC && app.dock) app.dock.hide();
     createTray();
     registerHotkeys();
     mouse.helper.start();

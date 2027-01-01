@@ -1,9 +1,13 @@
 // The parts of the main process that need no window: what the helpers say, and old settings.
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { EventEmitter } = require('events');
 const { Mouse, parseLine } = require('../src/main/hook');
 const { Desk } = require('../src/main/desk');
+const { Autostart, NAME } = require('../src/main/autostart');
 const { complete, DEFAULT_SETTINGS } = require('../src/shared/config');
 
 const same = (p) => p;
@@ -138,4 +142,72 @@ test('each pet of the Dock lives on one screen, and the helper watches the windo
   settings.dock.touch = false;
   pets.settle();
   assert.equal(grips.pop(), 'closed', 'nothing to catch a click where nobody may be touched');
+});
+
+// A system that remembers what starts with it.
+class System {
+  constructor(more) {
+    Object.assign(this, { isPackaged: true, items: new Map() }, more);
+  }
+  getName() {
+    return 'meow-cursor';
+  }
+  setLoginItemSettings({ openAtLogin, name = 'app', path: file, args, enabled = true }) {
+    if (openAtLogin) this.items.set(name, { name, path: file, args, enabled });
+    else this.items.delete(name);
+  }
+  getLoginItemSettings() {
+    return { openAtLogin: this.items.size > 0, wasOpenedAtLogin: !!this.opened, launchItems: [...this.items.values()] };
+  }
+}
+
+test('Windows starts the file one has clicked on, not the place it was unpacked to', () => {
+  const app = new System(), env = { PORTABLE_EXECUTABLE_FILE: 'D:\\My Apps\\MeowCursor.exe' };
+  app.items.set('electron.app.meow-cursor', { path: 'C:\\Temp\\1234\\MeowCursor.exe', enabled: true });
+  const start = new Autostart({ app, platform: 'win32', env, argv: [] });
+  start.set(true);
+  assert.deepEqual([...app.items.keys()], [NAME]);
+  assert.deepEqual([app.items.get(NAME).path, app.items.get(NAME).args], ['"D:\\My Apps\\MeowCursor.exe"', ['--at-login']]);
+  assert.ok(!start.byComputer && new Autostart({ app, platform: 'win32', env, argv: ['x', '--at-login'] }).byComputer);
+
+  // It was moved.
+  env.PORTABLE_EXECUTABLE_FILE = 'E:\\MeowCursor.exe';
+  assert.ok(start.still());
+  assert.equal(app.items.get(NAME).path, '"E:\\MeowCursor.exe"');
+  // Somebody has switched it off in the task manager: that counts.
+  app.items.get(NAME).enabled = false;
+  assert.ok(!start.still() && !app.items.get(NAME).enabled);
+  start.set(true);
+  assert.ok(app.items.get(NAME).enabled, 'until it is switched on again here');
+  start.set(false);
+  assert.equal(app.items.size, 0);
+});
+
+test('on a Mac the list of the system counts, and it is never Electron itself that starts', () => {
+  const app = new System(), start = new Autostart({ app, platform: 'darwin', env: {}, argv: [] });
+  start.set(true);
+  assert.ok(start.still() && !start.byComputer);
+  app.opened = true;
+  assert.ok(start.byComputer);
+  app.items.clear();
+  assert.ok(!start.still());
+  const source = new System({ isPackaged: false });
+  new Autostart({ app: source, platform: 'darwin', env: {}, argv: [] }).set(true);
+  assert.equal(source.items.size, 0);
+});
+
+test('on Linux it is a file, and what the desktop has written into it counts', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'meow-home-')), env = { APPIMAGE: '/home/me/my apps/MeowCursor.AppImage' };
+  const start = new Autostart({ app: new System(), platform: 'linux', env, argv: [], home });
+  start.set(true);
+  const text = () => fs.readFileSync(start.linuxFile, 'utf8');
+  assert.match(text(), /^Exec="\/home\/me\/my apps\/MeowCursor\.AppImage" --at-login$/m);
+  assert.ok(start.still());
+  fs.writeFileSync(start.linuxFile, text().replace('enabled=true', 'enabled=false'));
+  assert.ok(!start.still());
+  assert.match(text(), /enabled=false/);
+  start.set(false);
+  assert.ok(!fs.existsSync(start.linuxFile) && !start.still());
+  start.set(false);
+  fs.rmSync(home, { recursive: true });
 });
