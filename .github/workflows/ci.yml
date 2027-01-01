@@ -24,13 +24,16 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
+    env:
+      NO_PLUSH: ${{ matrix.no_plush }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: Windows, os: windows-latest, id: win }
           - { name: macOS, os: macos-latest, id: mac }
-          - { name: macOS on Intel, os: macos-15-intel, id: mac, also: -intel } # keeps no packages
+          # A virtual machine without a graphics card: clay pets have to take the place of the plush ones. Keeps no packages.
+          - { name: macOS on Intel, os: macos-15-intel, id: mac, also: -intel, no_plush: 1 }
           - { name: Linux, os: ubuntu-latest, id: linux }
     steps:
       - uses: actions/checkout@v6
@@ -135,7 +138,7 @@ jobs:
       matrix:
         include:
           - { name: Windows, os: windows-latest }
-          - { name: macOS, os: macos-15-intel } # of these there are enough
+          - { name: macOS, os: macos-15 }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

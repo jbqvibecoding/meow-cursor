@@ -9,7 +9,7 @@ const path = require('path');
 const { spawn, execFileSync, spawnSync } = require('child_process');
 const { app, desktopCapturer, screen } = require('electron');
 const { inLog } = require('./log-picture');
-const { timeline } = require('./app/look');
+const { timeline, NO_PLUSH, NO_GRAPHICS } = require('./app/look');
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const [from, out] = args.slice(-2).map((d) => path.resolve(d));
@@ -82,7 +82,7 @@ async function picture(title) {
 }
 
 // ---- what is asked of every package
-const DEBUG = [`--remote-debugging-port=${PORT}`, '--remote-allow-origins=*', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])];
+const DEBUG = [`--remote-debugging-port=${PORT}`, '--remote-allow-origins=*', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), ...NO_GRAPHICS.map((k) => '--' + k)];
 const launch = (file, more = []) => spawn(file, [...DEBUG, ...more], { stdio: 'ignore', detached: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined } }).unref();
 const PETS = ['puwpet:orange', 'dotkin:fox', 'corgi', 'schnauzer:schnauzer'];
 
@@ -98,7 +98,7 @@ async function isAlive(name) {
   if (!(await until(async () => (await pages()).some((p) => p.url.includes('overlay.html')), 90, `${name} to start`))) return false;
   console.log(`      ${name}: there after ${((Date.now() - begun) / 1000).toFixed(1)} s`);
   // Only those are loaded that somebody needs. On Linux that is the pet on the pointer alone.
-  const engines = process.platform === 'linux' ? [ALL ? 'dotkin' : 'clay'] : ['clay', ...(ALL ? ['dotkin'] : []), 'puwpet', 'schnauzer'];
+  const engines = process.platform === 'linux' ? [ALL ? 'dotkin' : 'clay'] : ['clay', ...(ALL ? ['dotkin'] : []), ...(NO_PLUSH ? [] : ['puwpet']), 'schnauzer'];
   const patience = /Intel/.test(name) ? 120 : 30; // on Apple chips everything of it is translated first
   const ready = await until(() => ask('overlay.html', `!!overlay.pointerPet.pet && ${JSON.stringify(engines)}.every((e) => Pets.ENGINES[e].ready)`), patience, `these engines: ${engines.join(', ')}`);
   if (ready) check(true, `${name}: the pet on the pointer is there, and these engines: ${engines.join(', ')}`);

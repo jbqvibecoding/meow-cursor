@@ -10,11 +10,13 @@ const { EventEmitter } = require('events');
 const { execFile } = require('child_process');
 const { app, BrowserWindow, screen, desktopCapturer } = require('electron');
 const { inLog } = require('../log-picture');
+const { NO_PLUSH, NO_GRAPHICS } = require('./look');
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const [name, out] = [args[args.length - 2], path.resolve(args[args.length - 1] || 'shots')];
 const scene = require(`./scenes/${name}.js`), real = name.startsWith('real');
 if (process.env.SOFTWARE_GL) for (const [k, v] of [['use-gl', 'angle'], ['use-angle', 'swiftshader'], ['enable-unsafe-swiftshader'], ['ignore-gpu-blocklist']]) app.commandLine.appendSwitch(k, v);
+for (const k of NO_GRAPHICS) app.commandLine.appendSwitch(k);
 app.commandLine.appendSwitch('force-device-scale-factor', String(scene.dpr || 1));
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
@@ -66,6 +68,7 @@ const finish = () => {
   problems.push(...online.map((u) => `it has gone online${u.slice(5)}`));
   console.log(problems.length ? 'FAILED\n' + [...new Set(problems)].join('\n') : 'OK');
   process.stdout.write('', () => app.exit(problems.length ? 1 : 0)); // not before everything is written
+  setTimeout(() => process.kill(process.pid, 'SIGKILL'), 10000); // if something holds it back
 };
 setTimeout(() => {
   problems.push('it took too long');
@@ -107,6 +110,7 @@ const pages = (part) => BrowserWindow.getAllWindows().filter((w) => !w.isDestroy
 app.on('web-contents-created', (_e, c) => {
   c.on('console-message', (...a) => {
     const m = a[0] && a[0].message !== undefined ? a[0] : { level: a[1], message: a[2], lineNumber: a[3], sourceId: a[4] };
+    if (NO_PLUSH && /puwpet pets cannot be loaded: no WebGL2/.test(m.message)) return;
     if (m.level === 'error' || m.level === 3) problems.push(`${path.basename(c.getURL().split('?')[0])}: ${m.message} (${path.basename(m.sourceId || '')}:${m.lineNumber})`);
   });
   c.on('render-process-gone', (_x, d) => c.dies || problems.push('a page has crashed: ' + d.reason));

@@ -1,6 +1,13 @@
 // What the scenes look at.
 const { Menu, BrowserWindow } = require('electron');
 
+// NO_PLUSH=1: this computer has no graphics card that can be used, as the virtual Macs with an Intel chip at GitHub, or is to
+// behave like one. Clay pets have to take the place of the plush ones then. These are the ones the scenes meet by name:
+const NO_PLUSH = (exports.NO_PLUSH = !!process.env.NO_PLUSH), INSTEAD = { 'puwpet:orange': 'tabby', 'puwpet:corgi': 'corgi' };
+exports.NO_GRAPHICS = NO_PLUSH ? ['disable-gpu', 'disable-software-rasterizer'] : []; // switches
+exports.seenAs = (id) => (NO_PLUSH && INSTEAD[id]) || id;
+exports.CAT = NO_PLUSH ? '大橘猫' : '毛绒橘猫';
+
 exports.grip = () => BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().includes('grip.html'));
 // The menu of a pet on the Dock. The hand follows it until the grip lies under the hand, and clicks with the right button.
 exports.menuOf = async ({ mouse, wait, until, in: page }, index, name) => {
@@ -25,7 +32,8 @@ exports.menuOf = async ({ mouse, wait, until, in: page }, index, name) => {
   const menu = await until(() => menus.find((m) => m.items[0].label === name), 5, `the menu of ${name}`);
   Menu.buildFromTemplate = build;
   await wait(0.5);
-  menu.closePopup();
+  for (const m of menus) m.closePopup(); // on a Mac an app does not end while one is open
+  if (!menu) throw new Error(`the menu that came instead: ${menus.map((m) => m.items[0].label)}`);
   const all = (items) => items.flatMap((i) => [i, ...(i.submenu ? all(i.submenu.items) : [])]);
   return { labels: (from = menu) => from.items.map((i) => i.label).filter(Boolean), item: (label) => all(menu.items).find((i) => i.label === label), choose: (label) => all(menu.items).find((i) => i.label === label).click() };
 };

@@ -4,12 +4,14 @@ const { app, BrowserWindow, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { inLog } = require('../log-picture');
+const { NO_PLUSH, NO_GRAPHICS } = require('../app/look');
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--') && !a.endsWith('run.js'));
 const out = path.resolve(args[0] || 'sheet.png');
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
 if (process.env.SOFTWARE_GL) app.commandLine.appendSwitch('use-angle', 'swiftshader');
-if (process.platform !== 'win32') app.commandLine.appendSwitch('enable-unsafe-swiftshader'); // as the app does
+if (process.platform === 'linux') app.commandLine.appendSwitch('enable-unsafe-swiftshader'); // as the app does
+for (const k of NO_GRAPHICS) app.commandLine.appendSwitch(k);
 const fail = (text) => {
   console.error(text);
   app.exit(1);
@@ -36,7 +38,8 @@ app.whenReady().then(async () => {
       console.log(JSON.stringify({ ...r, gpu, out }, null, 1));
       inLog(out);
       await new Promise((done) => process.stdout.write('', done));
-      if (r.problems.length) fail(`${r.problems.length} problems`);
+      const problems = r.problems.filter((p) => !(NO_PLUSH && p === 'puwpet: no WebGL2'));
+      if (problems.length) fail(`${problems.length} problems`);
       else app.exit(0);
       return;
     }

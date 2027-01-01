@@ -101,7 +101,7 @@ module.exports = async ({ W, H, real, app, desk, mouse, wait, until, check, sett
     const list = [];
     for (const id of ${JSON.stringify(FIVE)}) {
       const spec = Pets.find(id);
-      await Pets.load(Pets.engineOf(spec));
+      if (!(await Pets.load(Pets.engineOf(spec)).then(() => true, () => false))) continue; // no graphics card
       for (const dpr of [1, 2]) {
         const pet = Pets.make(spec, { x: 0, y: 0, scale: 1, dpr, style: {} }), times = [];
         while (pet.repaint(), !pet.paper) await new Promise((r) => setTimeout(r, 50)); // its pictures may still be on their way

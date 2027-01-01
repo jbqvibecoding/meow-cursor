@@ -3,7 +3,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { shell } = require('electron');
-const { grip, menuOf } = require('../look');
+const { grip, menuOf, CAT } = require('../look');
 
 module.exports = async (api) => {
   const { W, H, mouse, desk, shot, wait, until, check, settings, in: page } = api;
@@ -17,8 +17,8 @@ module.exports = async (api) => {
   await until(async () => (await pets()).length === 3 && (await pets()).every((p) => p.mode === 'floor'), 30, 'the pets to stand on the Dock');
   await shot('home', low);
 
-  const cat = async () => (await pets())[0], { labels, item, choose } = await menuOf(api, 0, '毛绒橘猫'), its = labels().join(' ');
-  check(its === '毛绒橘猫 给零食 给猫薄荷 添粮 逗它玩 开大会 球 食盆 小床 安静一小时 全部隐藏  (Alt+Shift+H) 换一只、换配色…', `its menu: ${its}`);
+  const cat = async () => (await pets())[0], { labels, item, choose } = await menuOf(api, 0, CAT), its = labels().join(' ');
+  check(its === `${CAT} 给零食 给猫薄荷 添粮 逗它玩 开大会 球 食盆 小床 安静一小时 全部隐藏  (Alt+Shift+H) 换一只、换配色…`, `its menu: ${its}`);
   const games = labels(item('逗它玩').submenu).join(' ');
   check(games === '逗猫棒 红点 发条老鼠 蝴蝶', `what one can play with it: ${games}`);
   const toys = (code) => page(`(() => { const toys = overlay.dock.part('Toys'), home = overlay.dock.part('Home'); return ${code}; })()`);

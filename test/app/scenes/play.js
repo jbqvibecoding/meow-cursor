@@ -1,5 +1,5 @@
 // What one can play with the pets on the Dock: a red dot, a clockwork mouse, a butterfly, catnip, and all of them together.
-const { grip, menuOf } = require('../look');
+const { grip, menuOf, CAT } = require('../look');
 
 module.exports = async (api) => {
   const { W, H, mouse, desk, shot, wait, until, check, in: page } = api;
@@ -12,7 +12,7 @@ module.exports = async (api) => {
 
   desk([{ at: [0, 0, W, H], work: [0, 25, W, H - 25 - 70], bar, edge: 'bottom', autohide: false, icons, exact: true, full: false }], []);
   await until(async () => (await pets()).length === 5 && (await pets()).every((p) => p.mode === 'floor'), 30, 'the pets to stand on the Dock');
-  const { choose } = await menuOf(api, 0, '毛绒橘猫');
+  const { choose } = await menuOf(api, 0, CAT);
 
   // The red dot lies on the Dock below the hand.
   await mouse.go(W / 2, H - 200, 0.2);
