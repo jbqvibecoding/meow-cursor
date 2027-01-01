@@ -19,7 +19,7 @@ if (platform === 'win32') {
   const out = path.join(binDir, 'mac-hook');
   const frameworks = ['Cocoa', 'CoreGraphics', 'ApplicationServices', 'CoreAudio', 'AudioToolbox'].flatMap((f) => ['-framework', f]);
   const compile = (to, ...arch) =>
-    execFileSync('clang', ['-O2', '-Wall', '-fobjc-arc', ...arch, '-mmacosx-version-min=11.0', ...src, '-o', to, ...frameworks], { stdio: 'inherit' });
+    execFileSync('clang', ['-O2', '-Wall', '-fobjc-arc', ...arch, '-mmacosx-version-min=13.0', ...src, '-o', to, ...frameworks], { stdio: 'inherit' });
 
   // One program for both kinds of Mac; only for this one if the tools cannot build the other.
   let both = process.env.MEOW_MAC_UNIVERSAL !== '0';

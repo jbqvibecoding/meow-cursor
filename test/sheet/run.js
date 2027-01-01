@@ -21,7 +21,7 @@ setTimeout(() => fail('The sheet was not finished after 4 minutes.'), 240000);
 app.whenReady().then(async () => {
   session.defaultSession.setSpellCheckerLanguages([]); // it would fetch a dictionary
   const win = new BrowserWindow({ width: 1200, height: 900, show: false, webPreferences: { offscreen: false, backgroundThrottling: false } });
-  win.webContents.on('console-message', (_e, _level, message) => {
+  win.webContents.on('console-message', ({ message }) => {
     if (!/GPU stall due to ReadPixels/.test(message)) console.log('page:', message);
   });
   await win.loadFile(path.join(__dirname, 'sheet.html'), { search: args[1] || '' });
