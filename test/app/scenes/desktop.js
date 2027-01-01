@@ -10,14 +10,15 @@ module.exports = async ({ W, H, desk, fakes, shot, wait, until, check, settings,
   desk([{ at: [0, 0, W, H], work: [0, 25, W, H - 25 - 70], bar, edge: 'bottom', autohide: false, icons, exact: true, full: false }], []);
   await until(async () => (await pets()).length === 3 && (await pets()).every((p) => p.mode === 'floor'), 30, 'the pets to stand on the Dock');
 
-  // One of them is put on a window and goes where it goes.
-  let win = [7, 500, H - 300, 420, 180, 1];
+  // One of them is put on a window and goes where it goes. All of that above the Dock: in the end it falls down there.
+  const over = left + 246;
+  let win = [7, over, H - 300, 420, 180, 1];
   desk(null, [win]);
-  await page(`(() => { const r = overlay.dock.residents[1]; r.mind.begin(null); r.shift(700 - r.x, ${H - 330} - r.y); r.jump(0, 0); })()`);
+  await page(`(() => { const r = overlay.dock.residents[1]; r.mind.begin(null); r.shift(${over + 200} - r.x, ${H - 330} - r.y); r.jump(0, 0); })()`);
   await until(async () => (await pets())[1].win === 7, 6, 'the fox to stand on the window');
   check(fakes.desk.sent.includes('TRACK 7'), 'the helper watches that window');
   for (let i = 0; i < 40; i++) {
-    win = [7, 500 - 4 * i, H - 300 - i, 420, 180, 1];
+    win = [7, over - 4 * i, H - 300 - i, 420, 180, 1];
     fakes.desk.say({ t: 'track', id: 7, at: win.slice(1, 5) });
     await wait(0.016);
   }

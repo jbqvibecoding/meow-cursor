@@ -137,7 +137,7 @@
       this.heart();
       this.begin(this.boop(), 'boop');
     }
-    // The pointer shot past it, coming from that side.
+    // The pointer shot past it, to that side.
     rushed(side) {
       const b = this.body;
       if (b.mode !== 'floor' || b.asleep || b.world.quiet || this.hoverFor > 0.3 || this.doing === 'attend' || !this.may('startle', 14)) return;

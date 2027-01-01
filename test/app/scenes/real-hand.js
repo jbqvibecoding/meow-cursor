@@ -57,7 +57,8 @@ module.exports = async ({ W, shot, wait, until, check, in: page }) => {
     const c = await cat(), body = px(c.x, c.y - c.tall * 0.5);
     check(c.floor === kind, `it rests on the ${c.floor}, at ${Math.round(c.x)}`); // it may have walked a little
     seen.length = 0;
-    await move([...line(P(aside), P(body), 0.4), [...P(body), '', 0.4]]);
+    const calm = Math.hypot(body.x - aside.x, body.y - aside.y) / 1200; // seconds: a faster hand startles it, and it jumps aside
+    await move([...line(P(aside), P(body), Math.max(0.4, calm)), [...P(body), '', 0.4]]);
     await until(() => grip().isVisible(), 5, 'the grip');
     covers('the grip is under the pointer');
     const picture = shot(`menu-at-${Math.round(x)}`, { later: 1 });

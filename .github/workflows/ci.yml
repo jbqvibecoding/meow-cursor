@@ -33,7 +33,7 @@ jobs:
 
   # "[long]" in the commit message: five pets live on for half an hour. Does the app take more and more memory?
   long:
-    name: Half an hour on ${{ matrix.name }}
+    name: Half an hour
     if: contains(github.event.head_commit.message, '[long]')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
