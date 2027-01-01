@@ -9,6 +9,8 @@
     const m = /^(\d{1,2}):(\d{2})$/.exec(text || '');
     return m ? (Number(m[1]) % 24) * 60 + Number(m[2]) : null;
   };
+  // Does the minute t come after a, and not after b? Over midnight too.
+  const between = (a, t, b) => t != null && (t - a + 1440) % 1440 > 0 && (t - a + 1440) % 1440 <= (b - a + 1440) % 1440;
   // Is it now between these two times, over midnight too?
   function within(from, to, now) {
     const a = minutes(from), b = minutes(to), n = now.getHours() * 60 + now.getMinutes();
@@ -370,8 +372,9 @@
 
     // ---- time and the picture
     step(dt) {
-      const w = this.world, now = w.now(), minute = now.getHours() * 60 + now.getMinutes();
-      if (this.bowl && this.minute != null && minute !== this.minute && w.residents.length && this.toys.bowl.times.some((t) => minutes(t) === minute)) this.serve();
+      // Meal times that have come since the last look are not missed, even if the computer has slept over one.
+      const w = this.world, now = w.now(), minute = now.getHours() * 60 + now.getMinutes(), last = this.minute;
+      if (this.bowl && last != null && minute !== last && w.residents.length && this.toys.bowl.times.some((t) => between(last, minutes(t), minute))) this.serve();
       this.minute = minute;
       for (const p of this.all) p.step(dt);
     }

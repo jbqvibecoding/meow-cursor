@@ -210,7 +210,7 @@
     if (mode === 'special' && sp) {
       return { label: zh ? `专属 · ${sp.labelZh}` : `Special · ${sp.labelEn}`, desc: zh ? sp.descZh : sp.descEn };
     }
-    return (!isClay(pet) && dict.liveStates[mode]) || dict.states[mode];
+    return (!isClay(pet) && dockPage.say('states')[mode]) || dict.states[mode];
   }
 
   function buildAllStatesModal() {

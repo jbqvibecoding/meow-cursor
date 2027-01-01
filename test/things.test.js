@@ -300,6 +300,25 @@ test('the feather is caught, and a click puts it away', async () => {
   w.free();
 });
 
+test('a meal is not missed when the computer has slept over its time', async () => {
+  const w = await world(['puwpet:orange'], { dock: { ...alone, toys: TOYS({ bowl: { on: true, at: 0.3, times: ['8:00', '0:10'] } }) } }), { bowl } = w.part('Home');
+  let now = new Date(2026, 5, 10, 7, 30);
+  w.now = () => now;
+  w.run(1);
+  assert.equal(bowl.level, 0);
+  now = new Date(2026, 5, 10, 9, 15);
+  w.run(1);
+  assert.ok(bowl.level > 0.9, 'breakfast, late');
+  bowl.level = 0;
+  now = new Date(2026, 5, 10, 23, 50);
+  w.run(1);
+  assert.equal(bowl.level, 0, 'nothing was due since');
+  now = new Date(2026, 5, 11, 0, 20);
+  w.run(1);
+  assert.ok(bowl.level > 0.9, 'over midnight too');
+  w.free();
+});
+
 test('the bowl is filled at the set time, and they eat from it', async () => {
   const w = await world(['puwpet:orange', 'dotkin:fox', 'capybara'], { dock: { ...alone, toys: TOYS({ bowl: { on: true, at: 0.3, times: ['8:00', '18:00'] } }) } }), home = w.part('Home');
   let minute = 7 * 60 + 58;

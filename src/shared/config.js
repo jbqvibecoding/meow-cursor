@@ -206,15 +206,6 @@ const I18N = {
       play: { label: '玩道具', desc: '点击或闲置时扑玩专属道具' },
       special: { label: '专属互动', desc: '每只动物按习性与光标互动的总开关' }
     },
-    // 非软陶宠物的说法
-    liveStates: {
-      scroll: { label: '滚轮', desc: '滚动页面时打滚' },
-      shake: { label: '晃动', desc: '快速甩鼠标会头晕' },
-      rest: { label: '休息', desc: '坐下、伸懒腰，久了就睡着' },
-      volume: { label: '音量键', desc: '调音量时叫一声' },
-      play: { label: '零食', desc: '住在 Dock 时可以喂它' },
-      special: { label: '抚摸', desc: '住在 Dock 时来回摸它会蹭手' }
-    },
     // {bar} = Dock 或 任务栏
     dock: {
       bar: '{bar}',
@@ -282,7 +273,16 @@ const I18N = {
       menuChange: '换一只、换配色…',
       exact: ['精确贴合图标', '不授权也能用，只是图标位置是估算的，可能差一两个。授权后 macOS 才会告诉我们准确位置（辅助功能权限）'],
       exactAsk: '去授权',
-      exactDone: '已授权'
+      exactDone: '已授权',
+      // 动作页上，非软陶宠物的说法
+      states: {
+        scroll: { label: '滚轮', desc: '滚动页面时打滚' },
+        shake: { label: '晃动', desc: '快速甩鼠标会头晕' },
+        rest: { label: '休息', desc: '坐下、伸懒腰，久了就睡着' },
+        volume: { label: '音量键', desc: '调音量时叫一声' },
+        play: { label: '零食', desc: '住在{bar}上时可以喂它' },
+        special: { label: '抚摸', desc: '住在{bar}上时来回摸它会蹭手' }
+      }
     },
     specialPerPetTitle: '逐只专属互动',
     specialPerPetDesc: '关掉后这只动物不再主动与光标互动（点它本体也不触发）',
@@ -397,15 +397,6 @@ const I18N = {
       play: { label: 'Toy play', desc: 'Pokes & plays with its cursor toy' },
       special: { label: 'Signature moves', desc: 'Master switch for per-pet cursor interactions' }
     },
-    // for the pets that are not made of clay
-    liveStates: {
-      scroll: { label: 'Scroll', desc: 'Rolls over while you scroll' },
-      shake: { label: 'Shake', desc: 'Gets dizzy when you shake the mouse' },
-      rest: { label: 'Rest', desc: 'Sits, stretches, and falls asleep in the end' },
-      volume: { label: 'Volume keys', desc: 'Says something when you change the volume' },
-      play: { label: 'Snack', desc: 'Feed it while it lives on the Dock' },
-      special: { label: 'Petting', desc: 'Stroke it while it lives on the Dock' }
-    },
     // {bar} = Dock or taskbar
     dock: {
       bar: '{bar}',
@@ -475,7 +466,16 @@ const I18N = {
       menuChange: 'Another pet, other colours…',
       exact: ['Exact icons', 'Without permission the places of the icons are estimated and can be off by one or two. macOS only tells them to apps with the Accessibility permission'],
       exactAsk: 'Allow',
-      exactDone: 'Allowed'
+      exactDone: 'Allowed',
+      // on the page about the actions, for the pets that are not made of clay
+      states: {
+        scroll: { label: 'Scroll', desc: 'Rolls over while you scroll' },
+        shake: { label: 'Shake', desc: 'Gets dizzy when you shake the mouse' },
+        rest: { label: 'Rest', desc: 'Sits, stretches, and falls asleep in the end' },
+        volume: { label: 'Volume keys', desc: 'Says something when you change the volume' },
+        play: { label: 'Snack', desc: 'Feed it while it lives on the {bar}' },
+        special: { label: 'Petting', desc: 'Stroke it while it lives on the {bar}' }
+      }
     },
     specialPerPetTitle: 'Per-pet signature moves',
     specialPerPetDesc: 'Off means this pet stops playing with the cursor (body clicks too)',

@@ -96,7 +96,8 @@ async function isAlive(name) {
   const begun = Date.now();
   if (!(await until(async () => (await pages()).some((p) => p.url.includes('overlay.html')), 90, `${name} to start`))) return false;
   console.log(`      ${name}: there after ${((Date.now() - begun) / 1000).toFixed(1)} s`);
-  const engines = ['clay', ...(ALL ? ['dotkin'] : []), ...(process.platform === 'linux' ? [] : ['puwpet', 'schnauzer'])];
+  // Only those are loaded that somebody needs. On Linux that is the pet on the pointer alone.
+  const engines = process.platform === 'linux' ? [ALL ? 'dotkin' : 'clay'] : ['clay', ...(ALL ? ['dotkin'] : []), 'puwpet', 'schnauzer'];
   const patience = /Intel/.test(name) ? 120 : 30; // on Apple chips everything of it is translated first
   const ready = await until(() => ask('overlay.html', `!!overlay.pointerPet.pet && ${JSON.stringify(engines)}.every((e) => Pets.ENGINES[e].ready)`), patience, `these engines: ${engines.join(', ')}`);
   if (ready) check(true, `${name}: the pet on the pointer is there, and these engines: ${engines.join(', ')}`);

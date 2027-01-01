@@ -9,26 +9,39 @@ const MINUTES = +process.env.MINUTES || 0;
 
 module.exports = async ({ W, H, real, app, desk, mouse, wait, until, check, settings, in: page }) => {
   // ---- processor time in seconds and memory in MB, by kind of process. The system tells about those that are not Electron's:
-  // our helpers, and the one that puts the windows of everybody on the screen.
+  // our helpers, and the one that puts the windows of everybody on the screen. The memory is the number that one finds in the
+  // Task Manager and in the Activity Monitor: what a process has for itself, without what it shares with others.
   const WIN = process.platform === 'win32';
-  const others = () => {
+  const ask = (...command) => execFileSync(command[0], command.slice(1), { encoding: 'utf8', maxBuffer: 1 << 24 }).trim().split(/\r?\n/).map((line) => line.trim().split(/\s+/));
+  const memory = () => {
+    const list = WIN
+      ? ask('powershell', '-NoProfile', '-Command', "Get-CimInstance Win32_PerfRawData_PerfProc_Process -Property IDProcess, WorkingSetPrivate | % { '{0} {1}B' -f $_.IDProcess, $_.WorkingSetPrivate }")
+      : ask('top', '-l', '1', '-stats', 'pid,mem');
+    const of = new Map(), SIZE = { B: 1 / 1048576, K: 1 / 1024, M: 1, G: 1024 };
+    for (const [pid, much] of list) {
+      const m = /^([\d.]+)([BKMG])[+-]?$/.exec(much);
+      if (m && /^\d+/.test(pid)) of.set(parseInt(pid, 10), m[1] * SIZE[m[2]]);
+    }
+    return of;
+  };
+  const others = (mb) => {
     const list = { helpers: [0, 0], screen: [0, 0] };
     if (!real) return list;
-    const text = WIN
-      ? execFileSync('powershell', ['-NoProfile', '-Command', "Get-Process win-hook, dwm -ErrorAction SilentlyContinue | % { '{0} {1} {2}' -f $_.TotalProcessorTime.TotalSeconds.ToString([cultureinfo]::InvariantCulture), ($_.PrivateMemorySize64 / 1KB), $_.ProcessName }"], { encoding: 'utf8' })
-      : execFileSync('sh', ['-c', "ps -axo time=,rss=,comm= | grep -E 'mac-hook$|WindowServer$'"], { encoding: 'utf8' });
-    for (const line of text.trim().split(/\r?\n/)) {
-      const [time, kb, name] = line.trim().split(/\s+/), sum = /hook/.test(name) ? list.helpers : list.screen;
+    const there = WIN
+      ? ask('powershell', '-NoProfile', '-Command', "Get-Process win-hook, dwm -ErrorAction SilentlyContinue | % { '{0} {1} {2}' -f $_.Id, $_.TotalProcessorTime.TotalSeconds.ToString([cultureinfo]::InvariantCulture), $_.ProcessName }")
+      : ask('sh', '-c', "ps -axo pid=,time=,comm= | grep -E 'mac-hook$|WindowServer$'");
+    for (const [pid, time, name] of there) {
+      const sum = /hook/.test(name) ? list.helpers : list.screen;
       sum[0] += time.split(':').reduce((s, v) => s * 60 + +v, 0);
-      sum[1] += kb / 1024;
+      sum[1] += mb.get(+pid) || 0;
     }
     return list;
   };
   const look = async () => {
-    const all = app.getAppMetrics(), part = (test) => all.filter(test);
-    const seconds = (list) => list.reduce((s, m) => s + m.cpu.cumulativeCPUUsage, 0), much = (list) => list.reduce((s, m) => s + (m.memory.privateBytes || m.memory.workingSetSize) / 1024, 0);
+    const mb = real ? memory() : new Map(), all = app.getAppMetrics(), part = (test) => all.filter(test);
+    const seconds = (list) => list.reduce((s, m) => s + m.cpu.cumulativeCPUUsage, 0), much = (list) => list.reduce((s, m) => s + (mb.get(m.pid) || (m.memory.privateBytes || m.memory.workingSetSize) / 1024), 0);
     const is = { main: (m) => m.type === 'Browser', graphics: (m) => m.type === 'GPU', pages: (m) => m.type === 'Tab', rest: (m) => !['Browser', 'GPU', 'Tab'].includes(m.type) };
-    const row = { ...others(), at: Date.now(), drawn: await page('window.drawn || 0') };
+    const row = { ...others(mb), at: Date.now(), drawn: await page('window.drawn || 0') };
     for (const k of Object.keys(is)) row[k] = [seconds(part(is[k])), much(part(is[k]))];
     return row;
   };
