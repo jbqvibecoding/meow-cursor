@@ -3,10 +3,11 @@
 const { BrowserWindow, screen } = require('electron');
 const { move, line } = require('../hand');
 
-module.exports = async ({ W, H, shot, wait, until, check, in: page }) => {
+module.exports = async ({ W, shot, wait, until, check, in: page }) => {
   const cat = () => page('(() => { const r = overlay.dock.residents[0]; return r && r.pet && { mode: r.mode, x: r.x, y: r.y, tall: r.tall, doing: r.mind.doing, floor: r.floor && r.floor.kind }; })()');
-  // Something to click on that fills the screen, as an app would.
-  const below = new BrowserWindow({ x: 0, y: 0, width: W, height: H, frame: false, title: 'below' });
+  // Something to click on, as large as a window can be without filling the screen: then the pets would hide.
+  const { workArea: work } = screen.getPrimaryDisplay();
+  const below = new BrowserWindow({ x: work.x, y: work.y + 30, width: work.width, height: work.height - 30, frame: false, title: 'below' });
   await below.loadURL('data:text/html,<body style="margin:0;height:100vh;background:%23dfe8f0"><script>n=0;addEventListener("mousedown",()=>n++)</script>');
   const clicks = () => below.webContents.executeJavaScript('n');
 

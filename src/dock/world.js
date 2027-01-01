@@ -334,7 +334,7 @@
     }
     purr(mind) {
       const a = this.all, cat = /^cat/.test(mind.body.spec.voice || 'cat');
-      if (cat && this.loud && a.sounds && globalScope.MeowSound && globalScope.MeowSound.purr) globalScope.MeowSound.purr(a.volume);
+      if (cat && this.loud && a.sounds && globalScope.MeowSound) globalScope.MeowSound.purr(a.volume);
     }
     // A paw hits an icon.
     knock(icon) {

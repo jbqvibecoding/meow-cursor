@@ -333,6 +333,7 @@
       if (Math.abs(this.tilt) > 3) this.tilt = 0;
       this.squash = Math.max(this.squash, clamp(hit / 3400, 0.05, 0.42));
       if (hit > 420) w.effects.dust(this.x, f.y, w.scale, hit > 1100 ? 2 : 1);
+      if (hit > 700) this.says('land');
       if (hit > 1250 && !this.bounced) {
         this.bounced = true;
         this.vy = -hit * 0.24;

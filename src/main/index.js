@@ -129,6 +129,7 @@ mouse.on('event', (ev) => {
 });
 if (desk) {
   desk.on('change', (kind) => {
+    if (kind === 'allowed' && settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.webContents.send('icons:allowed', desk.allowed);
     if (kind !== 'screens') return;
     for (const o of overlays.alive()) if (o.full !== isFull(o)) tellFull(o);
     settleArrow(false);
@@ -400,6 +401,8 @@ ipcMain.on('app:quit', () => quitCleanly());
 ipcMain.on('cursor:restore', () => mouse.helper.send('CURSOR_FORCE_RESTORE'));
 ipcMain.on('dock:tell', (ev, what, more) => dockPets && dockPets.told(overlays.of(ev.sender), what, more));
 ipcMain.on('grip:felt', (_ev, felt) => grip.felt(felt));
+ipcMain.handle('icons:allowed', () => !!desk && desk.allowed);
+ipcMain.on('icons:ask', () => desk && desk.helper.send('AX_REQUEST'));
 
 // ==================== LIFECYCLE ====================
 app.on('second-instance', () => {

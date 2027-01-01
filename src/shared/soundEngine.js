@@ -3,6 +3,15 @@
 (function (globalScope) {
   const HERE = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
 
+  // What happens on the Dock sounds the same whoever it happens to: soft pops, each [from Hz, to Hz, how loud, seconds later].
+  const HAPPENINGS = {
+    boop: [[620, 900, 0.5, 0], [780, 1120, 0.4, 0.075]], // two noses meet
+    land: [[230, 88, 1.1, 0]],
+    bounce: [[330, 200, 0.6, 0]],
+    munch: [[420, 260, 0.6, 0], [380, 240, 0.5, 0.13], [440, 250, 0.55, 0.27]],
+    squeal: [[900, 1500, 0.5, 0], [1100, 800, 0.35, 0.09]]
+  };
+
   class SoundEngine {
     constructor() {
       this.ctx = null;
@@ -38,6 +47,10 @@
       const t = ctx.currentTime;
       const gainScale = vol * 0.24;
 
+      if (HAPPENINGS[eventType]) {
+        for (const [from, to, loud, later] of HAPPENINGS[eventType]) this.playSoftPop(ctx, t + later, gainScale * loud, from, to);
+        return;
+      }
       if ((eventType === 'click' || eventType === 'special') && pointerTheme) {
         this.playPropAccent(ctx, t, gainScale * 0.58, pointerTheme);
       }
@@ -82,6 +95,34 @@
           this.playSqueak(ctx, t, gainScale, eventType === 'volume' ? 1.18 : 1.0);
           break;
       }
+    }
+
+    // A cat purrs as long as somebody keeps saying so; a moment later it fades out.
+    purr(volume) {
+      const vol = Math.max(0, Math.min(1, volume == null ? 0.6 : volume)), now = performance.now();
+      if (vol <= 0.01 || now - (this.purredAt || 0) < 100) return;
+      this.purredAt = now;
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      if (!this.purring) {
+        const from = ctx.createBufferSource(), gain = ctx.createGain();
+        from.buffer = this.breath || (this.breath = makePurr(ctx));
+        from.loop = true;
+        gain.gain.value = 0;
+        from.connect(gain);
+        gain.connect(ctx.destination);
+        from.start();
+        this.purring = { from, gain };
+      }
+      const g = this.purring.gain.gain, t = ctx.currentTime;
+      g.cancelScheduledValues(t);
+      g.setTargetAtTime(vol * 0.3, t, 0.3);
+      g.setTargetAtTime(0, t + 0.3, 0.25);
+      clearTimeout(this.still);
+      this.still = setTimeout(() => {
+        this.purring.from.stop();
+        this.purring = null;
+      }, 2000);
     }
 
     playMeow(ctx, t, vol, pitchMult) {
@@ -359,6 +400,19 @@
         this.playSoftPop(ctx, t, vol * 0.5, 320, 560);
       }
     }
+  }
+
+  // One breath of a cat that purrs, in and out: 27 and then 24 soft pushes a second of a deep hum with some air in it.
+  function makePurr(ctx) {
+    const rate = ctx.sampleRate, half = 1.25, n = Math.round(rate * half * 2), sheet = ctx.createBuffer(1, n, rate), out = sheet.getChannelData(0);
+    let air = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / rate, into = t < half, s = into ? t : t - half, push = (s * (into ? 27.2 : 24)) % 1;
+      const breath = Math.sin(Math.PI * Math.min(1, s / half)) ** 0.5, beat = (1 - Math.exp(-push * 45)) * Math.exp(-push * 5.5);
+      air += (Math.random() * 2 - 1 - air) * 0.028;
+      out[i] = breath * beat * (into ? 1 : 0.78) * (0.55 * Math.sin(2 * Math.PI * (into ? 92 : 78) * t) + 0.3 * Math.sin(2 * Math.PI * (into ? 184 : 156) * t) + 2.2 * air);
+    }
+    return sheet;
   }
 
   globalScope.MeowSound = new SoundEngine();

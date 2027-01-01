@@ -27,6 +27,16 @@
           <span class="rail-label" id="navLabelPets">宠物</span>
         </button>
 
+        <button class="rail-btn" data-view="dock" id="navBtnDock" type="button">
+          <span class="rail-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="15" width="20" height="6.5" rx="2.4"/><path d="M7 18.3h.01M12 18.3h.01M17 18.3h.01"/>
+              <path d="M8 11.5V5.4l2.3 1.7h3.4L16 5.4v6.1"/>
+            </svg>
+          </span>
+          <span class="rail-label" id="navLabelDock">Dock</span>
+        </button>
+
         <button class="rail-btn" data-view="actions" id="navBtnActions" type="button">
           <span class="rail-icon">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -201,6 +211,63 @@
         </section>
 
         <!-- ========== VIEW 2: ACTIONS & SIGNATURE INTERACTIONS ========== -->
+        <section class="view-pane" id="viewDock">
+          <div class="studio-card">
+            <div class="setting-row">
+              <div>
+                <div class="row-title" id="dockTitle"></div>
+                <div class="row-sub" id="dockDesc"></div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggleDock" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <canvas class="dock-preview" id="dockPreview"></canvas>
+            <div class="dock-slots" id="dockSlots"></div>
+          </div>
+
+          <div class="preset-bar" id="dockColoursBar">
+            <span class="preset-bar-label" id="dockColoursLabel"></span>
+            <div class="preset-pills" id="dockColours"></div>
+          </div>
+          <div class="preset-bar" id="dockWearsBar">
+            <span class="preset-bar-label" id="dockWearsLabel"></span>
+            <div class="preset-pills" id="dockWears"></div>
+          </div>
+
+          <div class="studio-card">
+            <div class="section-label" id="dockPickerLabel"></div>
+            <div class="dock-picker" id="dockPicker"></div>
+          </div>
+
+          <div class="studio-card">
+            <div class="dual-sliders">
+              <div class="slider-box">
+                <div class="slider-header">
+                  <span class="section-label" id="dockSizeLabel"></span>
+                  <span class="slider-val" id="dockSizeValue"></span>
+                </div>
+                <input type="range" class="range-input" id="rangeDockScale" min="60" max="160" step="5" />
+              </div>
+              <div class="slider-box">
+                <div class="slider-header">
+                  <span class="section-label" id="dockEnergyLabel"></span>
+                </div>
+                <div class="segmented-tabs three" id="dockEnergy"></div>
+              </div>
+            </div>
+            <div class="dual-toggles" id="dockToggles"></div>
+            <div class="setting-row" id="dockExactRow">
+              <div>
+                <div class="row-title" id="dockExactTitle"></div>
+                <div class="row-sub" id="dockExactDesc"></div>
+              </div>
+              <button class="hotkey-pill" id="btnDockExact" type="button"></button>
+            </div>
+          </div>
+        </section>
+
         <section class="view-pane" id="viewActions">
           <div class="section-head-row">
             <span class="section-heading" id="actionsCoreTitle">基础与招牌动作（点击卡片实时试玩）</span>
@@ -453,7 +520,13 @@
   <script src="../pets/dotkin.js"></script>
   <script src="../pets/schnauzer.js"></script>
   <script src="../pets/catalog.js"></script>
+  <script src="../shared/deskModel.js"></script>
+  <script src="../dock/effects.js"></script>
+  <script src="../dock/brain.js"></script>
+  <script src="../dock/resident.js"></script>
+  <script src="../dock/world.js"></script>
   <script src="./stage.js"></script>
+  <script src="./dockPage.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

@@ -22,6 +22,10 @@ contextBridge.exposeInMainWorld('meowAPI', {
   },
   tellDock: (what, more) => ipcRenderer.send('dock:tell', what, more),
   felt: (ev) => ipcRenderer.send('grip:felt', ev),
+  // macOS: may we know exactly where the icons of the Dock are? askForIcons shows the system's question.
+  iconsAllowed: () => ipcRenderer.invoke('icons:allowed'),
+  askForIcons: () => ipcRenderer.send('icons:ask'),
+  onIconsAllowed: (cb) => ipcRenderer.on('icons:allowed', (_event, allowed) => cb(allowed)),
   minimizeWindow: () => ipcRenderer.send('window:minimize'),
   hideWindow: () => ipcRenderer.send('window:hide'),
   quitApp: () => ipcRenderer.send('app:quit'),

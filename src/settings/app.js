@@ -1,13 +1,13 @@
 // MeowCursor Studio — Redesigned 3-Column Tactile Clay Atelier UI
 
 (function () {
-  const { complete, I18N } = window.MeowConfig;
+  const { complete, patched, I18N } = window.MeowConfig;
   const { Pets, StagePet } = window;
   const { PET_CATEGORIES, BUILTIN_PETS, getPetById } = window.MeowPets;
   const { StickerBuffer, renderPetSticker, renderClickMarker, renderPropInteraction } = window.MeowRenderer;
 
   let settings = complete({});
-  let activeView = 'pets'; // 'pets' | 'actions' | 'cursor' | 'general'
+  let activeView = 'pets'; // 'pets' | 'dock' | 'actions' | 'cursor' | 'general'
   let activeCategory = 'all'; // 'all' | 'cats' | 'dogs' | 'spiders' | 'small' | 'wild' | 'custom'
   let activeStyle = 'all'; // 'all' | one of Pets.ORDER: what they are drawn like
   let isAllStatesOpen = false;
@@ -123,14 +123,7 @@
   }
 
   function patchSettings(partial) {
-    settings = Object.assign({}, settings, partial);
-    if (partial.actions) {
-      settings.actions = Object.assign({}, settings.actions, partial.actions);
-    }
-    if (partial.specialActions) {
-      settings.specialActions = Object.assign({}, settings.specialActions, partial.specialActions);
-      partial = Object.assign({}, partial, { specialActions: settings.specialActions });
-    }
+    settings = complete(patched(settings, partial));
     if (window.meowAPI) {
       window.meowAPI.updateSettings(partial);
     }
@@ -143,12 +136,14 @@
     document.querySelectorAll('#railNav .rail-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.view === viewName);
     });
-    const map = { pets: 'viewPets', actions: 'viewActions', cursor: 'viewCursor', general: 'viewGeneral' };
+    const map = { pets: 'viewPets', dock: 'viewDock', actions: 'viewActions', cursor: 'viewCursor', general: 'viewGeneral' };
     Object.keys(map).forEach((k) => {
       const pane = $(map[k]);
       if (pane) pane.classList.toggle('active', k === viewName);
     });
     updateWorkspaceHeader();
+    if (viewName === 'dock') dockPage.sync();
+    else dockPage.close();
     if (viewName === 'pets') {
       renderAnimalGrid();
       renderColorPresets();
@@ -165,6 +160,7 @@
         title: zh ? '宠物工坊' : 'Pet Atelier',
         sub: zh ? `${count} 只宠物，${Pets.ORDER.length} 种画风，都能跟着指针走` : `${count} pets in ${Pets.ORDER.length} styles to follow your pointer`
       },
+      dock: { title: dockPage.say('heading'), sub: dockPage.say('sub') },
       actions: {
         title: zh ? '动作与专属互动' : 'Actions & Signature Moves',
         sub: zh ? '9 种桌面状态，软陶宠物另有 22 套专属互动' : '9 desktop states, and a signature move for each of the 22 clay pets'
@@ -295,9 +291,8 @@
 
   // Pictures of the other engines' pets for the cards. Painting one takes a while, so each is made once for each look.
   const portraits = new Map();
-  function portraitOf(pet) {
-    const look = pet.id === settings.animalId ? { presetId: settings.presetId, wears: settings.wears } : {};
-    const key = JSON.stringify([pet.id, look]);
+  function portraitOf(pet, { presetId = null, wears = null }) {
+    const look = { presetId, wears }, key = JSON.stringify([pet.id, look]);
     if (!portraits.has(key)) {
       const big = pet.temper.room && pet.temper.room[0] >= 100;
       const p = Pets.portrait(pet, { scale: big ? 0.78 : 0.95, dpr: 2, style: look });
@@ -305,6 +300,36 @@
       portraits.set(key, p);
     }
     return portraits.get(key);
+  }
+
+  // A still picture of any pet, its feet at x, y. look = { presetId, wears, primaryColor, secondaryColor }
+  const thumbBuffer = new StickerBuffer(136);
+  function paintPet(ctx, pet, look, x, y, size = 1) {
+    if (!isClay(pet)) {
+      const p = portraitOf(pet, look), k = size / 2;
+      if (p) ctx.drawImage(p.canvas, x - p.ox * k, y - p.oy * k, p.w * k, p.h * k);
+      return;
+    }
+    renderPetSticker(
+      ctx,
+      x,
+      y - 26 * size,
+      pet,
+      {
+        presetId: look.presetId || null,
+        primaryColor: look.primaryColor || pet.defaultPrimary,
+        secondaryColor: look.secondaryColor || pet.defaultSecondary,
+        shading: settings.shading,
+        artStyle: 'clay',
+        outlineEnabled: true,
+        outlineWidth: 2.8,
+        scale: size,
+        renderScale: 0.72,
+        drawGroundShadow: true
+      },
+      { mode: 'idle', time: 0.4, facing: 1, visualFacing: 1, lookX: -0.2, lookY: 0 },
+      thumbBuffer
+    );
   }
 
   function renderAnimalGrid() {
@@ -322,7 +347,6 @@
             .filter((p) => Pets.has(Pets.engineOf(p)))
             .filter((p) => (activeStyle === 'all' || Pets.engineOf(p) === activeStyle) && (activeCategory === 'all' || p.category === activeCategory));
 
-    const buf = new StickerBuffer(136);
     list.forEach((pet) => {
       const card = document.createElement('button');
       card.type = 'button';
@@ -336,31 +360,7 @@
       cctx.setTransform(2, 0, 0, 2, 0, 0);
 
       // Render crisp 3D clay pet slightly offset right, with its miniature 3D clay prop charm tucked neatly on the left!
-      const isSelectedPet = settings.animalId === pet.id;
-      const cardPresetId = isSelectedPet ? settings.presetId || null : null;
-      if (!isClay(pet)) {
-        const p = portraitOf(pet);
-        if (p) cctx.drawImage(p.canvas, 48 - p.ox / 2, 62 - p.oy / 2, p.w / 2, p.h / 2);
-      } else renderPetSticker(
-        cctx,
-        48,
-        36,
-        pet,
-        {
-          presetId: cardPresetId,
-          primaryColor: isSelectedPet ? settings.primaryColor || pet.defaultPrimary : pet.defaultPrimary,
-          secondaryColor: isSelectedPet ? settings.secondaryColor || pet.defaultSecondary : pet.defaultSecondary,
-          shading: settings.shading,
-          artStyle: 'clay',
-          outlineEnabled: true,
-          outlineWidth: 2.8,
-          scale: 1,
-          renderScale: 0.72,
-          drawGroundShadow: true
-        },
-        { mode: 'idle', time: 0.4, facing: 1, visualFacing: 1, lookX: -0.2, lookY: 0 },
-        buf
-      );
+      paintPet(cctx, pet, settings.animalId === pet.id ? settings : {}, 48, 62);
 
       renderClickMarker(cctx, 18, 46, {
         pointerMode: 'themed',
@@ -616,6 +616,7 @@
 
     // Nav rail labels
     $('navLabelPets').textContent = zh ? '宠物' : 'Pets';
+    dockPage.sync();
     $('navLabelActions').textContent = zh ? '动作' : 'Actions';
     $('navLabelCursor').textContent = zh ? '指针' : 'Cursor';
     $('navLabelGeneral').textContent = zh ? '设置' : 'System';
@@ -1055,6 +1056,7 @@
   function renderFrame(nowMs) {
     const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastAnimMs) / 1000));
     lastAnimMs = nowMs;
+    if (activeView === 'dock') dockPage.frame(dt);
     const tSec = nowMs / 1000;
 
     const pet = petNow();
@@ -1668,6 +1670,10 @@
   }
 
   // ==================== BOOTSTRAP ====================
+  const dockPage = new window.DockPage(
+    { settings: () => settings, patch: patchSettings, text: t, zh: isZh, nameOf: petDisplayName, paint: paintPet },
+    (window.meowAPI && window.meowAPI.platform) || 'win32'
+  );
   buildStagePreviewRow();
   setupStageInteractions();
   bindEvents();
@@ -1676,7 +1682,10 @@
   // Their cards show a picture as soon as their engine is there.
   for (const name of Pets.ORDER) {
     Pets.load(name).then(
-      () => activeView === 'pets' && renderAnimalGrid(),
+      () => {
+        if (activeView === 'pets') renderAnimalGrid();
+        dockPage.sync();
+      },
       () => {
         portraits.clear();
         syncUI(); // without those this computer cannot draw
@@ -1690,6 +1699,8 @@
       drawStageToyChipIcon(pet);
       drawThemedPointerPreviewIcon(pet);
       if (activeView === 'pets') renderAnimalGrid();
+      dockPage.repaint();
+      if (activeView === 'dock') dockPage.sync();
     });
     window.MeowRenderer.preloadAllSprites();
   }
