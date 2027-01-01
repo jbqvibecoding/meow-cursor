@@ -177,9 +177,10 @@ async function windows() {
   check(!left().length, `removed while it was running${left().length ? `, but this is left: ${left().join(', ')}` : ''}`);
 }
 
-// ---- macOS
+// ---- macOS. Everything is asked of the package for this kind of Mac. The other one is only opened, or, for Apple chips on an
+// Intel Mac, not even that.
 async function mac() {
-  const bundle = '/Applications/MeowCursor.app', disk = '/tmp/meow-disk';
+  const bundle = '/Applications/MeowCursor.app', disk = '/tmp/meow-disk', own = os.arch();
   for (const [arch, dmg] of [['x64', found('-x64.dmg')], ['arm64', found('-arm64.dmg')]]) {
     const name = arch === 'arm64' ? 'for Apple chips' : 'for Intel';
     run('rm', '-rf', bundle);
@@ -191,11 +192,11 @@ async function mac() {
     say(seal.text);
     check(seal.ok, `${name}: its seal is whole`);
     say(run('lipo', '-archs', path.join(bundle, 'Contents/MacOS/MeowCursor')).text + run('lipo', '-archs', path.join(bundle, 'Contents/Resources/native/bin/mac-hook')).text);
-    if (arch === 'x64' && os.arch() === 'arm64' && !run('arch', '-x86_64', '/usr/bin/true').ok) {
-      say('this Mac cannot run programs for Intel');
+    if (arch !== own && !(own === 'arm64' && run('arch', '-x86_64', '/usr/bin/true').ok)) {
+      say(`this Mac cannot run programs ${name}`);
       continue;
     }
-    if (arch === 'arm64') {
+    if (arch === own) {
       // As if it came from the internet: what does the Mac say, and can one open it all the same?
       run('xattr', '-r', '-w', 'com.apple.quarantine', `0081;${Math.floor(Date.now() / 1000).toString(16)};Safari;`, bundle);
       say(run('spctl', '--assess', '--type', 'execute', '--verbose=4', bundle).text);
@@ -211,12 +212,12 @@ async function mac() {
     check(await settingsShown(), 'its window opens');
     await wait(2);
     await picture(arch);
-    if (arch === 'arm64') {
+    if (arch === own) {
       await startsWithComputer(true);
       say(run('sudo', '-n', 'sfltool', 'dumpbtm').text.split('\n').filter((l) => /meow/i.test(l)).join('\n') || 'not in the list of what starts with the computer');
     }
     await quit(name);
-    if (arch !== 'arm64') continue;
+    if (arch !== own) continue;
     run('open', '-n', bundle, '--args', ...DEBUG, AT_LOGIN);
     if (!(await isAlive(`${name}, at login`))) continue;
     check(!(await settingsShown()), 'started by the computer it shows pets and no window');

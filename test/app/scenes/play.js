@@ -49,14 +49,15 @@ module.exports = async (api) => {
   await toys('(toys.mouse.still = 99, 0)');
   await mouse.go(W / 2, H - 320, 0.2);
 
-  // The butterfly sits down on one that holds still.
+  // The butterfly sits down on one that holds still, and here the cat does. (When they hit at it too often it leaves: not now.)
   choose('蝴蝶');
   await until(() => toys('!!toys.fly'), 3, 'the butterfly');
-  const sits = await until(() => toys('(() => { const f = toys.fly; f.age = Math.min(Math.max(f.age, 7), 20); if (!f.seat && !f.want) f.next = 0; return !!f.seat && f.age; })()'), 40, 'the butterfly to sit down');
+  await page('(({ mind }) => (mind.begin(mind.wait(60), "still"), 0))(overlay.dock.residents[0])');
+  const sits = await until(() => toys('(() => { const f = toys.fly; f.hits = 0; f.age = Math.min(Math.max(f.age, 7), 20); if (!f.seat && !f.want) f.next = 0; return !!f.seat && f.age; })()'), 60, 'the butterfly to sit down');
   await wait(0.6);
   await shot('butterfly', low);
   check(sits, 'the butterfly has sat down on a head');
-  await toys('(toys.fly.age = 999, 0)');
+  await toys('(toys.fly && (toys.fly.age = 999), 0)');
   await until(() => toys('!toys.fly'), 6, 'the butterfly to fly away');
   check(!(await toys('toys.fly')), 'and flies away');
 

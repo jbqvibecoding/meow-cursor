@@ -294,7 +294,7 @@
     }
     // They all come running, and then something begins. One that is alone looks around for the others.
     party(name) {
-      const w = this.world, f = w.floors[0], line = w.residents.filter((r) => r.pet && r.mode === 'floor' && !r.covered).sort((a, b) => a.x - b.x);
+      const w = this.world, f = w.floors[0], line = w.residents.filter((r) => r.pet && r.mode !== 'hand' && !r.covered).sort((a, b) => a.x - b.x);
       if (line.length < 2) return void (line.length && !line[0].inside && line[0].mind.begin(this.alone(line[0].mind), 'party'));
       const gap = 14 * w.scale, wide = line.reduce((sum, r) => sum + 2 * r.half + gap, -gap), half = Math.min(wide, f.x1 - f.x0) / 2;
       const mid = clamp(line.reduce((sum, r) => sum + r.x / line.length, 0), f.x0 + half, f.x1 - half), at = [];
@@ -324,6 +324,7 @@
         away = false;
       };
       try {
+        yield* mind.until(() => b.mode === 'floor', 3); // it may be in the middle of a leap
         if (b.inside) yield* w.part('Home').getUp(mind);
         else if (b.asleep) yield* mind.wakeUp();
         mind.sign('bang');

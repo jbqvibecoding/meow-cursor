@@ -30,6 +30,7 @@ jobs:
         include:
           - { name: Windows, os: windows-latest, id: win }
           - { name: macOS, os: macos-latest, id: mac }
+          - { name: macOS on Intel, os: macos-15-intel, id: mac, also: -intel } # keeps no packages
           - { name: Linux, os: ubuntu-latest, id: linux }
     steps:
       - uses: actions/checkout@v6
@@ -102,7 +103,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: shots-${{ matrix.id }}
+          name: shots-${{ matrix.id }}${{ matrix.also }}
           path: shots
           if-no-files-found: ignore
           retention-days: 14
@@ -113,10 +114,10 @@ jobs:
       - if: matrix.id == 'win'
         uses: actions/upload-artifact@v7
         with: { path: dist/*-Windows-Portable.exe, archive: false, retention-days: 90 }
-      - if: matrix.id == 'mac'
+      - if: matrix.id == 'mac' && !matrix.also
         uses: actions/upload-artifact@v7
         with: { path: dist/*-macOS-arm64.dmg, archive: false, retention-days: 90 }
-      - if: matrix.id == 'mac'
+      - if: matrix.id == 'mac' && !matrix.also
         uses: actions/upload-artifact@v7
         with: { path: dist/*-macOS-x64.dmg, archive: false, retention-days: 90 }
       - if: matrix.id == 'linux'
@@ -134,7 +135,7 @@ jobs:
       matrix:
         include:
           - { name: Windows, os: windows-latest }
-          - { name: macOS, os: macos-latest }
+          - { name: macOS, os: macos-15-intel } # of these there are enough
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
