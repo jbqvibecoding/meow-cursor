@@ -71,7 +71,7 @@ class Overlays {
     if (IS_LINUX) options.type = 'toolbar';
 
     const win = new BrowserWindow(options);
-    const overlay = { win, display, draws: false }; // draws: the pet on the pointer can be seen there
+    const overlay = { win, display, draws: false }; // draws: the pet on the pointer can be seen there, and moves without a hitch
     win.setIgnoreMouseEvents(true, { forward: false });
     keepOnTop(win);
     onEveryDesktop(win);

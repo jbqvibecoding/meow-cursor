@@ -9,6 +9,7 @@ const path = require('path');
 const { spawn, execFileSync, spawnSync } = require('child_process');
 const { app, desktopCapturer, screen } = require('electron');
 const { inLog } = require('./log-picture');
+const { timeline } = require('./app/look');
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const [from, out] = args.slice(-2).map((d) => path.resolve(d));
@@ -103,7 +104,10 @@ async function isAlive(name) {
   if (ready) check(true, `${name}: the pet on the pointer is there, and these engines: ${engines.join(', ')}`);
   const who = JSON.parse((await ask('overlay.html', 'JSON.stringify([Pets.all.length, overlay.pointerPet.spec.id, !!Pets.ENGINES.dotkin])')) || '[]');
   check(String(who) === String(ALL ? [36, 'dotkin:void_eater', true] : [29, 'shorthair', false]), `${name}: ${who[0]} pets to choose from, on the pointer is ${who[1]}`);
-  if (process.platform === 'linux') return true;
+  if (process.platform === 'linux') return true; // there nobody tells where the pointer is before it moves
+  const gone = await until(() => ask('overlay.html', "performance.getEntriesByName('the arrow may go').length"), patience, 'the pet to take the place of the arrow');
+  if (gone) check(true, `${name}: the pet has taken the place of the arrow`);
+  say(`(${await timeline((code) => ask('overlay.html', code), begun)})`);
   const landed = `overlay.dock.residents.length === ${PETS.length} && overlay.dock.residents.every((r) => r.pet && r.mode === 'floor')`;
   await until(() => ask('overlay.html', landed), 40, 'the pets to stand');
   const d = JSON.parse((await ask('overlay.html', 'JSON.stringify({ kind: overlay.dock.floors[0].kind, icons: overlay.dock.icons.length, full: overlay.dock.screen.full })')) || '{}');

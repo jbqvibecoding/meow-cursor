@@ -3,6 +3,11 @@ exports.near = (a, b, far) => Math.hypot(a.x - b.x, a.y - b.y) < far;
 exports.screens = (W, H, full = false, more = {}) => [
   { at: [0, 0, W, H], work: [0, 0, W, H - 48], bar: [0, H - 48, W, 48], edge: 'bottom', autohide: false, icons: [], exact: true, full, ...more }
 ];
+// When what was there, in seconds since `begun`: the app leaves marks when it starts.
+exports.timeline = async (page, begun) => {
+  const [origin, marks] = await page('[performance.timeOrigin, performance.getEntriesByType("mark").map((m) => [m.name, m.startTime])]');
+  return [['the page', 0], ...marks].map(([what, ms]) => `${what} ${((origin + ms - begun) / 1000).toFixed(1)}`).join(', ');
+};
 exports.look = (page) => {
   // What can be seen on the overlay: how much, in solid pixels, and where.
   const ink = () =>

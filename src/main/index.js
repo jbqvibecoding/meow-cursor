@@ -416,9 +416,9 @@ ipcMain.on('window:close', () => {
 ipcMain.on('notice:open', () => shell.openPath(path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', '..'), 'NOTICE.txt')));
 ipcMain.on('app:quit', () => quitCleanly());
 ipcMain.on('cursor:restore', () => mouse.helper.send('CURSOR_FORCE_RESTORE'));
-ipcMain.on('overlay:drawn', (ev) => {
+ipcMain.on('overlay:drawn', (ev, yes) => {
   const overlay = overlays.of(ev.sender);
-  if (overlay) overlay.draws = true;
+  if (overlay) overlay.draws = yes;
   settleArrow(false);
 });
 ipcMain.on('dock:tell', (ev, what, more) => dockPets && dockPets.told(overlays.of(ev.sender), what, more));

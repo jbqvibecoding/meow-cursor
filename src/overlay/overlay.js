@@ -47,7 +47,11 @@
       clearTimeout(timer);
       timer = 0;
     }
-    if (!frame) frame = requestAnimationFrame(tick);
+    if (!frame) {
+      frame = requestAnimationFrame(tick);
+      asked = performance.now();
+    }
+    if (!guard && smooth > enough) guard = setTimeout(watch, OVERDUE);
   }
 
   // A mistake in one of them must not stop the clock: the system's arrow may be hidden.
@@ -63,12 +67,30 @@
 
   // The system's arrow goes when there is something in its place that moves without a hitch. The first pictures can keep a
   // computer busy for a second or more, and so can an engine that is being loaded.
-  const ENOUGH = 8; // pictures in a row
-  let smooth = 0;
+  let smooth = 0, enough = 8; // pictures in a row
   function settle(seconds, now) {
-    const there = parts[1].layer.on && pointerPet.pet && pointerPet.pet.paper && (!Pets.loading() || now > 15000);
+    const there = parts[1].layer.on && pointerPet.pet && pointerPet.pet.paper && (!Pets.loading() || now > 6000);
     smooth = there && seconds < 0.3 ? smooth + 1 : 0;
-    if (smooth > ENOUGH && meowAPI) meowAPI.drawn();
+    if (smooth <= enough) return;
+    performance.mark('the arrow may go');
+    if (meowAPI) meowAPI.drawn(true);
+  }
+  // It comes back at once when a picture is overdue, because the computer is too busy or the graphics card starts anew. The
+  // more often that happens, the longer it stays.
+  const OVERDUE = 350; // milliseconds
+  let asked = 0, guard = 0;
+  function watch() {
+    guard = 0;
+    if (!frame || dark || smooth <= enough) return;
+    const late = performance.now() - asked;
+    if (late < OVERDUE) {
+      guard = setTimeout(watch, OVERDUE - late + 5);
+      return;
+    }
+    smooth = 0;
+    enough = Math.min(120, enough * 2);
+    performance.mark('the arrow is back');
+    if (meowAPI) meowAPI.drawn(false);
   }
 
   function live(now) {
@@ -105,7 +127,7 @@
         p.shown = 0;
       }
     }
-    if (smooth <= ENOUGH) settle(long, now);
+    if (smooth <= enough) settle(long, now);
     if (patience >= 0.05) timer = setTimeout(wake, patience * 1000 - 8);
     else wake();
   }

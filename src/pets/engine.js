@@ -327,14 +327,16 @@
     has(name) {
       return !!ENGINES[name] && !ENGINES[name].failed;
     },
-    // Loads an engine once; later calls get the same promise.
+    // Loads an engine once; later calls get the same promise. (The marks tell the tests how long a start takes.)
     load(name) {
       const e = ENGINES[name];
       if (!e) return Promise.reject(new Error(`no pet engine "${name}"`));
       if (!e.loading) {
+        performance.mark(`${name} wanted`);
         e.loading = Promise.resolve(e.load ? e.load() : null).then(
           () => {
             e.ready = true;
+            performance.mark(`${name} there`);
           },
           (error) => {
             e.failed = true;

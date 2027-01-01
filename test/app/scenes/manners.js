@@ -11,6 +11,14 @@ module.exports = async ({ W, H, mouse, desk, shot, wait, until, check, settings,
   const replaced = () => until(() => last() === 'CURSOR_HIDE', 10, "the system's arrow to go");
   check((await shows(500)) && (await replaced()), "the system's arrow is hidden");
 
+  // The computer is so busy that no more pictures come.
+  await page('window.next = window.requestAnimationFrame; window.requestAnimationFrame = (f) => ((window.held = f), 1); 0');
+  await mouse.go(mouse.x + 20, mouse.y, 0.3);
+  await until(() => last() === 'CURSOR_RESTORE', 3, "the system's arrow");
+  check(last() === 'CURSOR_RESTORE', 'when the picture stands still the arrow is back');
+  await page('window.requestAnimationFrame = window.next; window.next(window.held); 0');
+  check(await replaced(), 'and goes again when it moves');
+
   mouse.say('C ibeam');
   check(await gone(), 'over text nothing is in the way');
   await settings({ showEverywhere: true });

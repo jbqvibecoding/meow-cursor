@@ -128,18 +128,23 @@ module.exports = async ({ W, H, real, app, desk, mouse, wait, until, check, sett
   const screens = (full) => [{ at: [0, 0, W, H], work: [0, 25, W, H - 95], bar: [left, H - 66, wide, 62], edge: 'bottom', autohide: false, icons: Array.from({ length: n }, (_, i) => [left + 8 + i * 54, H - 60, 50, 50]), exact: true, full }];
   if (!real) desk(screens(false), []);
   const live = async (ids) => {
-    await settings({ enabled: false, dock: { pets: ids.map(card) } });
+    await settings({ enabled: false, dock: { enabled: true, pets: ids.map(card) } });
     await until(async () => (await pets()).length === ids.length && (await pets()).every((p) => p.there && p.mode === 'floor'), 40, 'the pets to come');
+    await wait(2);
+  };
+  const closeSettings = async () => {
+    for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed() && w.webContents.getURL().includes('settings/')) w.close();
     await wait(2);
   };
 
   if (MINUTES) {
+    await closeSettings();
     await live(FIVE);
     const begin = await look(), total = (x) => PARTS.reduce((s, k) => s + x[k][1], 0);
     for (let m = 1; m <= MINUTES; m++) {
       await wait(60);
       const now = await look();
-      console.log(`      after ${m} min: ${total(now).toFixed(0)} MB (${PARTS.map((k) => `${k} ${now[k][1].toFixed(0)}`).join(', ')}), ${await page('(performance.memory.usedJSHeapSize / 1048576).toFixed(1)')} MB of it scripts`);
+      console.log(`      after ${m} min: ${total(now).toFixed(0)} MB (${PARTS.map((k) => `${k} ${now[k][1].toFixed(0)}`).join(', ')}), ${await page('(performance.memory.usedJSHeapSize / 1048576).toFixed(1)')} MB of it scripts, ${(await pets()).length} pets, ${((now.drawn - begin.drawn) / m / 60).toFixed(0)} pictures/s`);
     }
     return check(total(await look()) < total(begin) * 1.25 + 30, 'the memory does not grow');
   }
@@ -154,13 +159,11 @@ module.exports = async ({ W, H, real, app, desk, mouse, wait, until, check, sett
   await settings({ enabled: true, dock: { enabled: false } });
   await wait(2);
   await measure('the settings are open');
-  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed() && w.webContents.getURL().includes('settings/')) w.close();
-  await wait(2);
+  await closeSettings();
   await measure('only the pet on the pointer, which moves', circle);
   await measure('only the pet on the pointer, which is still');
 
   // ---- the pets on the Dock
-  await settings({ enabled: false, dock: { enabled: true } });
   for (const many of [1, 3, 5]) {
     await live(FIVE.slice(0, many));
     await measure(`${many} on the ${process.platform === 'darwin' ? 'Dock' : 'taskbar'}`, wait, 7);

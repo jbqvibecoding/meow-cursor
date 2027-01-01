@@ -148,6 +148,7 @@
         if (painter.failed) throw new Error(painter.why || 'no WebGL2');
         await pause();
       }
+      performance.mark('puwpet compiled');
       await painter.warm(new Float32Array(wasm.memory.buffer, wasm.pose_picture(0, 3, 2, -2.52, 32, 32, 0.22, 0), NUMBERS), pause);
     },
     make: (s, options) => new PlushPet(s, options),
