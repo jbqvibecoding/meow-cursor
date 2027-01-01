@@ -1,10 +1,13 @@
-# A tag like v3.0.0 becomes a release with the packages for every system. Started by hand without a tag it does everything but the
-# last step, to see whether it would work; with a tag it puts them into the release of that tag.
+# A tag like v3.0.0 becomes a release with the packages for every system. Without a tag, started by hand or because this file has
+# changed, it does everything but the last step, to see whether it would work. By hand with a tag it puts the packages into the
+# release of that tag.
 name: Release
 
 on:
   push:
     tags: ['v*']
+    branches: ['**']
+    paths: ['.github/workflows/release.yml'] # (does not hold for tags)
   workflow_dispatch:
     inputs:
       tag:
