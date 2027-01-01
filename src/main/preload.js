@@ -14,6 +14,14 @@ contextBridge.exposeInMainWorld('meowAPI', {
     ipcRenderer.on('hook:event', handler);
     return () => ipcRenderer.removeListener('hook:event', handler);
   },
+  // What the pets on the Dock hear about the desktop, and what they have to say
+  onDesk: (cb) => {
+    const handler = (_event, payload) => cb(payload);
+    ipcRenderer.on('desk:event', handler);
+    return () => ipcRenderer.removeListener('desk:event', handler);
+  },
+  tellDock: (what, more) => ipcRenderer.send('dock:tell', what, more),
+  felt: (ev) => ipcRenderer.send('grip:felt', ev),
   minimizeWindow: () => ipcRenderer.send('window:minimize'),
   hideWindow: () => ipcRenderer.send('window:hide'),
   quitApp: () => ipcRenderer.send('app:quit'),

@@ -21,7 +21,8 @@
   const SOUND_OF = { swat: 'click', roll: 'scroll', dizzy: 'shake', sleep: 'rest', meow: 'volume', special: 'special' };
 
   class Pet {
-    // options: scale (1 = about 56 px tall), dpr, x, y (where the pointer is), onSound(event)
+    // options: scale (1 = about 56 px tall), dpr, x, y (where the pointer is), onSound(event), awakeFor = seconds until it
+    // falls asleep by itself (an engine with a habit of its own keeps that)
     constructor(spec, options = {}) {
       this.spec = spec;
       this.scale = options.scale || 1;
@@ -105,6 +106,10 @@
     hang() {
       const h = this.head();
       return { tilt: -0.7 * this.facing, tiltX: h.x * 0.7, tiltY: h.y * 0.9 };
+    }
+    // Lies down to sleep now, not only when nothing has happened for a while: that while goes by in no time.
+    nap() {
+      for (let t = 0; t < 130 && !this.lying(); t += 0.05) this.step(0.05);
     }
     setScale(scale) {
       this.scale = scale;
@@ -278,11 +283,12 @@
   let purse = MOST;
 
   const Pets = {
-    // New pictures for those that are due, for the one that has waited longest first. To be called once a frame.
+    // New pictures for those that are due, for the one that has waited longest first. To be called once a frame. One that has
+    // no picture at all gets it in any case: without it nobody knows where it will be drawn (see bounds).
     refresh(pets, dt) {
       purse = Math.min(MOST, purse + dt * 1000 * SHARE);
-      const waiting = pets.map((p) => [p.due(), p]).filter((w) => w[0] >= 1).sort((a, b) => b[0] - a[0]);
-      for (const [, p] of waiting) {
+      const due = (p) => Math.min(1e6, p.paper ? p.due() : 1e9), waiting = pets.filter((p) => p.due() >= 1).sort((a, b) => !b.paper - !a.paper || due(b) - due(a));
+      for (const p of waiting) {
         if (purse <= 0 && p.paper) break;
         const t = performance.now();
         p.repaint();

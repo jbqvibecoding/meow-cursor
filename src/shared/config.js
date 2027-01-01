@@ -68,6 +68,17 @@ const DEFAULT_SETTINGS = {
     owl: true
   },
 
+  // The pets that live on the Dock or the taskbar (src/dock). Independent of `enabled`, which is the pet on the pointer.
+  dock: {
+    enabled: true,
+    pets: [{ id: 'puwpet:orange', presetId: null, wears: null }], // up to 5
+    scale: 1.0, // 0.6 .. 1.6
+    energy: 'normal', // 'calm' | 'normal' | 'lively'
+    touch: true, // one can stroke them, pick them up and throw them
+    icons: true, // they play with the icons
+    climb: true // they stand on windows too
+  },
+
   // General
   sounds: true,
   volume: 0.6,
@@ -327,8 +338,16 @@ function complete(saved) {
   return fill(DEFAULT_SETTINGS, isPlain(saved) ? saved : {});
 }
 
+// Settings with a change in them. A group (a plain object) keeps what the change does not mention, a list is replaced.
+function patched(settings, change) {
+  const isPlain = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  const out = Object.assign({}, settings);
+  for (const [k, v] of Object.entries(change || {})) out[k] = isPlain(v) && isPlain(settings[k]) ? patched(settings[k], v) : v;
+  return out;
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { DEFAULT_SETTINGS, I18N, complete };
+  module.exports = { DEFAULT_SETTINGS, I18N, complete, patched };
 } else if (typeof window !== 'undefined') {
-  window.MeowConfig = { DEFAULT_SETTINGS, I18N, complete };
+  window.MeowConfig = { DEFAULT_SETTINGS, I18N, complete, patched };
 }

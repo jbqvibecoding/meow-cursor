@@ -1,0 +1,85 @@
+// The hold for the hand. The pages that draw the pets let every click through to what lies below them. So while the pointer
+// rests on a pet, a small window of the size of that pet lies under it and catches the click; nothing else on the desktop is
+// ever covered.
+const path = require('path');
+const { BrowserWindow } = require('electron');
+const { keepOnTop, onEveryDesktop, nativeHandle } = require('./overlays');
+
+const IS_MAC = process.platform === 'darwin';
+
+class Grip {
+  // tell(overlay, event): what the hand does, for the page that has asked for the grip. made(handle): the window is new.
+  constructor({ tell, made }) {
+    Object.assign(this, { tell, made, win: null, rect: null, overlay: null, down: false });
+  }
+
+  open() {
+    const win = new BrowserWindow({
+      width: 60,
+      height: 60,
+      transparent: true,
+      frame: false,
+      thickFrame: false,
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      focusable: false, // whatever the user works in keeps the keyboard
+      acceptFirstMouse: true,
+      skipTaskbar: true,
+      hasShadow: false,
+      show: false,
+      alwaysOnTop: true,
+      title: 'MeowCursor',
+      ...(IS_MAC ? { type: 'panel', hiddenInMissionControl: true } : {}),
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
+    });
+    win.setIgnoreMouseEvents(false);
+    win.setContentProtection(true); // it is nothing to look at
+    onEveryDesktop(win);
+    keepOnTop(win);
+    win.loadFile(path.join(__dirname, '..', 'overlay', 'grip.html'));
+    this.win = win;
+    this.made(nativeHandle(win));
+  }
+
+  // A page wants the hold at this place, or none any more.
+  ask(overlay, rect) {
+    if (!rect) {
+      if (overlay === this.overlay) this.away();
+      return;
+    }
+    if (!this.win || this.win.isDestroyed()) this.open();
+    this.overlay = overlay;
+    this.rect = rect;
+    this.win.setBounds(rect);
+    if (!this.win.isVisible()) this.win.showInactive();
+    keepOnTop(this.win);
+  }
+
+  // Should the page that asked for it have got stuck: the pointer is elsewhere, so nothing may be in the way there.
+  moved(p) {
+    const r = this.rect;
+    if (!r || this.down) return;
+    if (p.x < r.x - 8 || p.x > r.x + r.width + 8 || p.y < r.y - 8 || p.y > r.y + r.height + 8) this.away();
+  }
+
+  // What the page in the window has felt.
+  felt(ev) {
+    if (ev.type === 'down') this.down = true;
+    if (ev.type === 'up') this.down = false;
+    if (this.overlay && !this.overlay.win.isDestroyed()) this.tell(this.overlay, ev);
+  }
+
+  away() {
+    this.rect = this.overlay = null;
+    this.down = false;
+    if (this.win && !this.win.isDestroyed() && this.win.isVisible()) this.win.hide();
+  }
+  close() {
+    if (this.win && !this.win.isDestroyed()) this.win.destroy();
+    this.win = null;
+  }
+}
+
+module.exports = { Grip };

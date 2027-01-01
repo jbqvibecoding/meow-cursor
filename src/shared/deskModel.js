@@ -15,7 +15,7 @@
     return screen.bar && screen.edge === 'bottom' && !screen.autohide ? screen.bar : null;
   }
 
-  // The edges of windows from front to back. `tall` = how much room a pet needs above one.
+  // The edges of windows from front to back. `tall` = how much room a pet needs above one. win0 = where the window was then.
   function ledges(screen, windows, tall) {
     const { at, work } = screen, found = [];
     windows.forEach((w, i) => {
@@ -23,7 +23,7 @@
       if (!w.solid || y - tall < (work || at).y || y > bottom(work || at) - 40) return;
       let free = [[Math.max(w.x, at.x) + 6, Math.min(right(w), right(at)) - 6]];
       for (const front of windows.slice(0, i)) if (front.y <= y + 1 && bottom(front) > y - 2) free = cut(free, front.x, right(front));
-      for (const [x0, x1] of free) if (x1 - x0 >= SHORTEST) found.push({ kind: 'window', win: w.id, x0, x1, y });
+      for (const [x0, x1] of free) if (x1 - x0 >= SHORTEST) found.push({ kind: 'window', win: w.id, x0, x1, y, win0: { x: w.x, y } });
     });
     return found;
   }

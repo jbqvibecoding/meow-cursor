@@ -13,11 +13,13 @@ const {
   shell
 } = require('electron');
 
-const { complete } = require('../shared/config');
+const { complete, patched } = require('../shared/config');
 const { createCatIconPng } = require('./trayIcon');
 const { Helper, Mouse } = require('./hook');
 const { Desk } = require('./desk');
 const { Overlays } = require('./overlays');
+const { Grip } = require('./grip');
+const { DockPets } = require('./dockPets');
 
 const IS_WIN = process.platform === 'win32';
 const IS_MAC = process.platform === 'darwin';
@@ -103,17 +105,27 @@ function settleArrow(again) {
   arrow = say;
 }
 
+// The pets on the Dock, where there is somebody to tell about the desktop.
+const onDock = () => !!desk && settings.dock.enabled;
+const grip = new Grip({
+  tell: (overlay, ev) => overlay.win.webContents.send('desk:event', { kind: 'grip', ...ev }),
+  made: (handle) => IS_WIN && mouse.helper.send('GRIP_HWND ' + handle)
+});
+const dockPets = desk && new DockPets({ desk, overlays, mouse, grip, settings: () => settings });
+
 // Everything the helper has to know, whenever it starts or something changes.
 function tellHelper() {
   if (IS_WIN) mouse.helper.send('OVERLAY_HWNDS ' + overlays.handles().join(','));
-  mouse.helper.send(settings.enabled ? 'OVERLAY_ACTIVE' : 'OVERLAY_PAUSED');
+  mouse.helper.send(settings.enabled || onDock() ? 'OVERLAY_ACTIVE' : 'OVERLAY_PAUSED');
   settleArrow(true);
 }
 
 mouse.on('ready', tellHelper);
 mouse.on('event', (ev) => {
   overlays.send('hook:event', ev);
-  if (ev.type === 'move') settleArrow(false);
+  if (ev.type !== 'move') return;
+  settleArrow(false);
+  grip.moved(ev);
 });
 if (desk) {
   desk.on('change', (kind) => {
@@ -218,6 +230,14 @@ function updateTrayMenu() {
         : `${settings.enabled ? 'Pause' : 'Resume'} Pet Cursor  (${settings.hotkey})`,
       click: () => applySettingsPatch({ enabled: !settings.enabled })
     },
+    ...(desk
+      ? [
+          {
+            label: zh ? `${settings.dock.enabled ? '收起' : '请出'} ${IS_MAC ? 'Dock' : '任务栏'}宠物` : `${settings.dock.enabled ? 'Hide' : 'Show'} the pets on the ${IS_MAC ? 'Dock' : 'taskbar'}`,
+            click: () => applySettingsPatch({ dock: { enabled: !settings.dock.enabled } })
+          }
+        ]
+      : []),
     {
       label: zh ? '恢复系统原指针' : 'Restore System Cursor',
       click: () => mouse.helper.send('CURSOR_FORCE_RESTORE')
@@ -328,13 +348,12 @@ function applySettingsPatch(partial) {
   const prevScreenshots = settings.showInScreenshots;
   const prevAutoLaunch = settings.startWithWindows;
 
-  const next = Object.assign({}, settings, partial);
-  for (const group of ['actions', 'specialActions', 'wears']) next[group] = Object.assign({}, settings[group], partial && partial[group]);
-  settings = complete(next);
+  settings = complete(patched(settings, partial));
 
   saveSettings();
   broadcastSettings();
   tellHelper();
+  if (dockPets) dockPets.settle();
   updateTrayMenu();
 
   if (settings.hotkey !== prevHotkey) registerAppHotkey();
@@ -357,6 +376,7 @@ function quitCleanly() {
   }
   globalShortcut.unregisterAll();
   stopHelpers();
+  grip.close();
   overlays.destroy();
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.destroy();
@@ -378,6 +398,8 @@ ipcMain.on('window:hide', () => {
 });
 ipcMain.on('app:quit', () => quitCleanly());
 ipcMain.on('cursor:restore', () => mouse.helper.send('CURSOR_FORCE_RESTORE'));
+ipcMain.on('dock:tell', (ev, what, more) => dockPets && dockPets.told(overlays.of(ev.sender), what, more));
+ipcMain.on('grip:felt', (_ev, felt) => grip.felt(felt));
 
 // ==================== LIFECYCLE ====================
 app.on('second-instance', () => {
@@ -420,7 +442,7 @@ app.whenReady().then(() => {
   screen.on('display-metrics-changed', rebuildOverlays);
 
   topmostInterval = setInterval(() => {
-    if (settings.enabled && !isQuitting) overlays.settle();
+    if ((settings.enabled || onDock()) && !isQuitting) overlays.settle();
   }, 1500);
 });
 

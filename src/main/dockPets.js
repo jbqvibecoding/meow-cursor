@@ -1,0 +1,88 @@
+// Which pet of the Dock lives on which screen, and what each overlay has to know about its desktop. At first they all live
+// where the Dock is; one that is carried to another screen stays there.
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+class DockPets {
+  constructor({ desk, overlays, mouse, grip, settings }) {
+    Object.assign(this, { desk, overlays, mouse, grip, settings });
+    this.away = new Map(); // place in the settings -> id of the display it was carried to
+    desk.on('change', (kind) => {
+      for (const o of overlays.alive()) if (o.listens) this.tell(o, kind);
+      if (kind === 'screens') this.settle();
+    });
+  }
+
+  say(overlay, ev) {
+    overlay.win.webContents.send('desk:event', ev);
+  }
+  tell(o, kind) {
+    const { desk } = this;
+    if (kind === 'screens') this.say(o, { kind: 'screen', screen: desk.screenAt(o.display.bounds) || bare(o.display) });
+    if (kind === 'windows') this.say(o, { kind: 'windows', windows: desk.windows });
+    if (kind === 'track' && desk.tracked) this.say(o, { kind: 'track', at: desk.tracked });
+    if (kind === 'sound') this.say(o, { kind: 'sound', level: desk.sound });
+  }
+
+  // The screen with the Dock. Where every screen has a taskbar, the main one.
+  home() {
+    const all = this.overlays.alive(), bar = (o) => {
+      const s = this.desk.screenAt(o.display.bounds);
+      return s && s.bar && s.edge === 'bottom';
+    };
+    const main = all.find((o) => o.isPrimary) || all[0];
+    return main && bar(main) ? main : all.find(bar) || main;
+  }
+  // Everybody knows who lives on its screen.
+  settle() {
+    const home = this.home(), all = this.overlays.alive();
+    for (const [i, id] of this.away) if (!all.some((o) => o.display.id === id) || (home && id === home.display.id)) this.away.delete(i);
+    for (const o of all) {
+      if (!o.listens) continue;
+      const who = this.settings().dock.pets.map((_p, i) => i).filter((i) => (this.away.has(i) ? this.away.get(i) === o.display.id : o === home));
+      if (same(who, o.who)) continue;
+      o.who = who;
+      this.say(o, { kind: 'who', who });
+    }
+  }
+
+  // What the page of an overlay has to say.
+  told(from, what, more) {
+    if (!from) return;
+    switch (what) {
+      case 'hello': // it has just been loaded
+        from.listens = true;
+        from.who = null;
+        for (const kind of ['screens', 'windows', 'sound']) this.tell(from, kind);
+        return this.settle();
+      case 'grip':
+        return this.grip.ask(from, more);
+      case 'handover': {
+        const to = this.mouse.at && this.overlays.at(this.mouse.at);
+        if (!to || to === from || !to.listens) return;
+        this.away.set(more.index, to.display.id);
+        from.who = null;
+        to.who = null;
+        this.say(from, { kind: 'gone', index: more.index });
+        this.say(to, { kind: 'arrive', ...more });
+        return this.settle();
+      }
+    }
+  }
+}
+
+// As long as the helper has said nothing: what Electron knows. What a screen has less room than it is large is the taskbar.
+function bare({ bounds: b, workArea: w }) {
+  const low = b.y + b.height - (w.y + w.height);
+  return {
+    at: b,
+    work: w,
+    bar: low > 20 && process.platform === 'win32' ? { x: b.x, y: w.y + w.height, width: b.width, height: low } : null,
+    edge: 'bottom',
+    autohide: false,
+    icons: [],
+    exact: false,
+    full: false
+  };
+}
+
+module.exports = { DockPets };

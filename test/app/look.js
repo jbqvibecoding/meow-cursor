@@ -19,18 +19,23 @@ exports.look = (page) => {
       }
       return { much: Math.round(sum / 255), box: r < 0 ? null : [l, t, r, b] };
     })()`);
+  // Waits until what is drawn passes the test. A busy computer may take seconds for a picture; `meanwhile` is done between
+  // two looks.
+  async function comes(test, meanwhile, seconds = 10) {
+    let now = null;
+    for (const end = Date.now() + seconds * 1000; Date.now() < end; await new Promise((r) => setTimeout(r, 60))) {
+      now = await ink();
+      if (test(now)) return true;
+      if (meanwhile) await meanwhile();
+    }
+    console.log('      what is there instead:', JSON.stringify(now));
+    return false;
+  }
   return {
     pet: () => page('(() => { const p = overlay.pointerPet.pet; return p && { x: p.x, y: p.y, act: p.act, id: p.spec.id }; })()'),
     inked: async () => (await ink()).much,
-    // Nothing at all is left, before long. The first look at the canvas may take a busy computer seconds.
-    async gone(seconds = 8) {
-      let now = null;
-      for (const end = Date.now() + seconds * 1000; Date.now() < end; await new Promise((r) => setTimeout(r, 60))) {
-        now = await ink();
-        if (!now.box) return true;
-      }
-      console.log('      still there:', JSON.stringify(now));
-      return false;
-    }
+    gone: () => comes((now) => !now.box),
+    shows: (more) => comes((now) => now.much > more),
+    fades: (to, meanwhile) => comes((now) => now.much < to, meanwhile)
   };
 };

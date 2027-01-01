@@ -1,4 +1,5 @@
-// One transparent, click-through page per screen. Everything the app shows on the desktop is drawn here.
+// One transparent, click-through page per screen. Everything the app shows on the desktop is drawn here: the pets on the
+// Dock, and the one that follows the mouse in front of them.
 (function () {
   const canvas = document.getElementById('overlayCanvas');
   const ctx = canvas.getContext('2d');
@@ -11,14 +12,15 @@
     height: Number(params.get('h') || window.innerHeight),
     isPrimary: params.get('primary') === '1'
   };
-  const { Pets, PointerPet, MeowConfig, MeowRenderer } = window;
+  const { Pets, PointerPet, DockWorld, MeowConfig, MeowRenderer, meowAPI } = window;
   Pets.load('clay'); // its props are on every pointer
 
   const pointerPet = new PointerPet(display, display.isPrimary);
+  const dock = new DockWorld(display, { tell: (what, more) => meowAPI && meowAPI.tellDock(what, more) });
   let settings = null;
 
   // Only what was drawn on is wiped again: a whole 4K screen in every frame would be most of the work.
-  let wipe = null, wipeAll = false;
+  let dirty = [], wipeAll = false;
 
   function resizeCanvas() {
     const dpr = window.devicePixelRatio || 1;
@@ -26,7 +28,8 @@
     canvas.height = Math.round(Math.max(1, window.innerHeight) * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (pointerPet.pet) pointerPet.pet.setDpr(dpr);
-    wipe = null;
+    dock.setDpr(dpr);
+    dirty = [];
     wipeAll = false;
     wake();
   }
@@ -34,6 +37,7 @@
   function applySettings(next) {
     settings = MeowConfig.complete(next);
     pointerPet.configure(settings);
+    dock.configure(settings);
     wake();
   }
 
@@ -56,49 +60,64 @@
     const long = dt;
     while (dt > 0) {
       const d = Math.min(dt, 1 / 30);
+      dock.step(d);
       pointerPet.step(d);
       dt -= d;
     }
 
     const visible = !pointerPet.hidden() && pointerPet.near();
-    const patience = visible ? pointerPet.patience() : 0.1;
+    const patience = Math.min(visible ? pointerPet.patience() : 0.25, dock.patience());
     shown += long;
-    if (visible ? shown >= patience - 0.004 : wipe || wipeAll) {
-      const w = window.innerWidth, h = window.innerHeight;
-      if (visible && pointerPet.pet) Pets.refresh([pointerPet.pet], shown);
-      if (wipeAll) ctx.clearRect(0, 0, w, h);
-      else if (wipe) ctx.clearRect(wipe.x, wipe.y, wipe.w, wipe.h);
-      wipe = null;
-      wipeAll = false;
-      if (visible) {
-        const a = pointerPet.bounds(), x = Math.max(0, Math.floor(a.left)), y = Math.max(0, Math.floor(a.top));
-        wipe = { x, y, w: Math.max(1, Math.min(w, Math.ceil(a.right)) - x), h: Math.max(1, Math.min(h, Math.ceil(a.bottom)) - y) };
-        pointerPet.draw(ctx);
-      }
+    if (shown >= patience - 0.004) {
+      Pets.refresh(dock.pets().concat((visible && pointerPet.pet) || []), shown);
+      draw(visible);
       shown = 0;
     }
     if (patience >= 0.05) timer = setTimeout(wake, patience * 1000 - 8);
     else wake();
   }
 
+  function draw(visible) {
+    const w = window.innerWidth, h = window.innerHeight;
+    if (wipeAll) ctx.clearRect(0, 0, w, h);
+    else for (const r of dirty) ctx.clearRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+    wipeAll = false;
+    dirty = dock
+      .bounds()
+      .concat(visible ? pointerPet.bounds() : [])
+      .map((b) => [Math.max(0, Math.floor(b.left)), Math.max(0, Math.floor(b.top)), Math.min(w, Math.ceil(b.right)), Math.min(h, Math.ceil(b.bottom))])
+      .filter((r) => r[2] > r[0] && r[3] > r[1]);
+    dock.draw(ctx);
+    if (visible) pointerPet.draw(ctx);
+  }
+
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
   MeowRenderer.onSpriteLoaded(() => {
-    if (pointerPet.pet) pointerPet.pet.paperAge = Infinity;
+    for (const p of dock.pets().concat(pointerPet.pet || [])) p.paperAge = Infinity;
     pointerPet.moved = true;
     wake();
   });
 
-  if (window.meowAPI) {
-    window.meowAPI.getSettings().then((initial) => initial && applySettings(initial));
-    window.meowAPI.onSettingsUpdated(applySettings);
-    window.meowAPI.onHookEvent((ev) => {
+  if (meowAPI) {
+    meowAPI.onSettingsUpdated(applySettings);
+    meowAPI.onHookEvent((ev) => {
       if (!ev) return;
       pointerPet.event(ev);
-      if (wipe || (pointerPet.near() && !pointerPet.hidden())) wake();
+      dock.event(ev);
+      if (pointerPet.near() || dock.residents.length) wake();
+    });
+    meowAPI.onDesk((ev) => {
+      dock.hear(ev);
+      wake();
+    });
+    meowAPI.getSettings().then((initial) => {
+      if (initial) applySettings(initial);
+      meowAPI.tellDock('hello');
     });
   } else {
     applySettings({}); // opened as a plain page, to try something
+    dock.hear({ kind: 'screen', screen: window.DeskModel.bareScreen(display) });
   }
-  window.overlay = { pointerPet, display };
+  window.overlay = { pointerPet, dock, display };
 })();

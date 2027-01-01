@@ -18,7 +18,7 @@
         initialX: this.ex,
         initialY: this.ey,
         stopRadius: 44,
-        restDelayMs: 5500,
+        restDelayMs: (options.awakeFor || 5.5) * 1000,
         petId: spec.id,
         petArchetype: spec.archetype,
         onSoundEvent: (e) => this.emit(e)

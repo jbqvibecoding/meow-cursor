@@ -108,6 +108,10 @@ class Overlays {
   at(p) {
     return this.all.find(({ display: { bounds: b } }) => p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height);
   }
+  // The one this page is in.
+  of(webContents) {
+    return this.alive().find((o) => o.win.webContents === webContents);
+  }
   send(channel, ...what) {
     for (const o of this.alive()) o.win.webContents.send(channel, ...what);
   }
