@@ -179,6 +179,12 @@
       ctx.restore();
       return true;
     }
+    // Everything a picture of it at x, y can touch.
+    bounds(x, y) {
+      const p = this.paper, k = this.dpr;
+      if (!p) return { left: x, right: x, top: y, bottom: y };
+      return { left: x - p.ox / k - 2, right: x + (p.w - p.ox) / k + 2, top: y - p.oy / k - 2, bottom: y + (p.h - p.oy) / k + 2 };
+    }
     // Engines fill a canvas of their own here.
     paint() {
       return null;

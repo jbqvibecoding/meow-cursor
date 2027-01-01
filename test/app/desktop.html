@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<meta charset="utf-8" />
+<script>
+  // A plain desktop with its windows and its Dock or taskbar, and what the overlay shows on top of it.
+  async function paint({ W, H, desktop, top, crop, dark, at }) {
+    const image = new Image();
+    image.src = top;
+    await image.decode();
+    const k = image.width / W, c = crop || { x: 0, y: 0, width: W, height: H };
+    const canvas = document.createElement('canvas');
+    canvas.width = c.width * k;
+    canvas.height = c.height * k;
+    const g = canvas.getContext('2d');
+    g.scale(k, k);
+    g.translate(-c.x, -c.y);
+    const sky = g.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, dark ? '#1b2233' : '#8fb8de');
+    sky.addColorStop(1, dark ? '#2b3550' : '#dcebf5');
+    g.fillStyle = sky;
+    g.fillRect(0, 0, W, H);
+    for (const [id, x, y, w, h] of ((desktop && desktop.windows) || []).slice().reverse()) {
+      g.fillStyle = dark ? '#2b2f3a' : '#fbfbfd';
+      g.fillRect(x, y, w, h);
+      g.fillStyle = dark ? '#3a4050' : '#d9dee8';
+      g.fillRect(x, y, w, 28);
+      g.strokeStyle = '#8b93a3';
+      g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+      g.fillStyle = '#69707e';
+      g.font = '12px sans-serif';
+      g.fillText('window ' + id, x + 10, y + 18);
+    }
+    for (const s of (desktop && desktop.screens) || []) {
+      if (s.bar) {
+        g.fillStyle = dark ? 'rgba(60,66,84,.9)' : 'rgba(255,255,255,.75)';
+        g.fillRect(...s.bar);
+      }
+      (s.icons || []).forEach((r, i) => {
+        g.fillStyle = `hsl(${(i * 47) % 360} 60% 62%)`;
+        g.beginPath();
+        g.roundRect(r[0] + r[2] * 0.12, r[1] + r[3] / 2 - r[2] * 0.38, r[2] * 0.76, r[2] * 0.76, 8);
+        g.fill();
+      });
+    }
+    g.drawImage(image, 0, 0, W, H);
+    if (at) {
+      g.strokeStyle = '#e11';
+      g.beginPath();
+      g.moveTo(at.x - 5, at.y);
+      g.lineTo(at.x + 5, at.y);
+      g.moveTo(at.x, at.y - 5);
+      g.lineTo(at.x, at.y + 5);
+      g.stroke();
+    }
+    return canvas.toDataURL('image/png');
+  }
+</script>

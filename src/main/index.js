@@ -1,7 +1,6 @@
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { spawn } = require('child_process');
 const {
   app,
   BrowserWindow,
@@ -14,8 +13,11 @@ const {
   shell
 } = require('electron');
 
-const { DEFAULT_SETTINGS } = require('../shared/config');
+const { complete } = require('../shared/config');
 const { createCatIconPng } = require('./trayIcon');
+const { Helper, Mouse } = require('./hook');
+const { Desk } = require('./desk');
+const { Overlays } = require('./overlays');
 
 const IS_WIN = process.platform === 'win32';
 const IS_MAC = process.platform === 'darwin';
@@ -33,19 +35,12 @@ if (!gotLock) {
   process.exit(0);
 }
 
-let settings = Object.assign({}, DEFAULT_SETTINGS);
+let settings = complete({});
 let settingsWindow = null;
-let overlayWindows = [];
 let tray = null;
-let hookProc = null;
-let fallbackPollTimer = null;
-let receivedNativeMove = false;
-let permissionNeededKind = null;
 let isQuitting = false;
 let currentHotkey = null;
 let topmostInterval = null;
-let primaryOverlayReady = false;
-let lastCursorDip = null;
 
 function getSettingsPath() {
   return path.join(app.getPath('userData'), 'settings.json');
@@ -55,11 +50,7 @@ function loadSettings() {
   try {
     const file = getSettingsPath();
     if (fs.existsSync(file)) {
-      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-      settings = Object.assign({}, DEFAULT_SETTINGS, raw, {
-        actions: Object.assign({}, DEFAULT_SETTINGS.actions, raw.actions || {}),
-        specialActions: Object.assign({}, DEFAULT_SETTINGS.specialActions, raw.specialActions || {})
-      });
+      settings = complete(JSON.parse(fs.readFileSync(file, 'utf8')));
     }
   } catch (err) {
     console.error('[MeowCursor] Failed to load settings:', err);
@@ -76,397 +67,60 @@ function saveSettings() {
   }
 }
 
-// ==================== CROSS-PLATFORM NATIVE HOOK & FALLBACK POLLER ====================
-function sendHookCommand(cmd) {
-  if (hookProc && hookProc.stdin && !hookProc.killed && hookProc.stdin.writable) {
-    try {
-      hookProc.stdin.write(cmd + '\n');
-    } catch (_) {}
+// ==================== THE MOUSE, THE DESKTOP, AND THE PAGES THAT DRAW ON IT ====================
+const helperFolder = app.isPackaged ? path.join(process.resourcesPath, 'native', 'bin') : path.join(__dirname, '..', '..', 'native', 'bin');
+
+// On macOS the helper counts in the same points as Electron; on Windows and Linux in real pixels.
+const pointToDip = (p) => (IS_WIN ? screen.screenToDipPoint(p) : IS_LINUX && screen.screenToDipPoint ? screen.screenToDipPoint(p) : p);
+const rectToDip = (r) => (IS_WIN ? screen.screenToDipRect(null, r) : r);
+
+const mouse = new Mouse(new Helper(helperFolder), { toDip: pointToDip, pointer: () => screen.getCursorScreenPoint() });
+const desk = Helper.canDesk ? new Desk(new Helper(helperFolder, ['--desk']), { toDip: rectToDip }) : null;
+const overlays = new Overlays({
+  inScreenshots: () => settings.showInScreenshots,
+  onShown: (overlay) => {
+    // What it has missed while it was loading.
+    if (mouse.at) overlay.win.webContents.send('hook:event', { type: 'move', x: mouse.at.x, y: mouse.at.y });
+    tellFull(overlay);
+    tellHelper();
   }
+});
+
+const isFull = (overlay) => !!desk && desk.isFull(overlay.display.bounds);
+function tellFull(overlay) {
+  overlay.full = isFull(overlay);
+  overlay.win.webContents.send('hook:event', { type: 'fullscreen', on: overlay.full });
 }
 
-function getNativeHwndString(win) {
-  if (!IS_WIN) return null;
-  try {
-    if (!win || win.isDestroyed()) return null;
-    const buf = win.getNativeWindowHandle();
-    if (!buf || buf.length < 4) return null;
-    if (buf.length >= 8) {
-      return buf.readBigUInt64LE(0).toString();
-    }
-    return String(buf.readUInt32LE(0));
-  } catch (_) {
-    return null;
-  }
+// The system's arrow goes away only while something of ours is there in its place.
+let arrow = null;
+function settleArrow(again) {
+  const here = mouse.at && overlays.at(mouse.at);
+  const replaced =
+    mouse.helper.running && overlays.ready() && settings.enabled && settings.pointerMode !== 'own' && !(settings.hideInFullscreen && here && here.full);
+  const say = replaced ? 'CURSOR_HIDE' : 'CURSOR_RESTORE';
+  if (say !== arrow || again) mouse.helper.send(say);
+  arrow = say;
 }
 
-function syncOverlayHwndsToHook() {
-  if (IS_WIN) {
-    const hwnds = overlayWindows
-      .map((w) => getNativeHwndString(w))
-      .filter(Boolean);
-    if (hwnds.length > 0) {
-      sendHookCommand('OVERLAY_HWNDS ' + hwnds.join(','));
-    }
-  }
-  sendHookCommand(settings.enabled ? 'OVERLAY_ACTIVE' : 'OVERLAY_PAUSED');
+// Everything the helper has to know, whenever it starts or something changes.
+function tellHelper() {
+  if (IS_WIN) mouse.helper.send('OVERLAY_HWNDS ' + overlays.handles().join(','));
+  mouse.helper.send(settings.enabled ? 'OVERLAY_ACTIVE' : 'OVERLAY_PAUSED');
+  settleArrow(true);
 }
 
-function syncSystemCursorVisibility() {
-  const canHideOsCursor = !!hookProc && !permissionNeededKind;
-  const shouldHideOsCursor =
-    canHideOsCursor && primaryOverlayReady && settings.enabled && settings.pointerMode !== 'own';
-  sendHookCommand(shouldHideOsCursor ? 'CURSOR_HIDE' : 'CURSOR_RESTORE');
-  sendHookCommand(settings.enabled ? 'OVERLAY_ACTIVE' : 'OVERLAY_PAUSED');
-}
-
-function broadcastHookEvent(payload) {
-  for (const win of overlayWindows) {
-    if (win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
-      win.webContents.send('hook:event', payload);
-    }
-  }
-}
-
-function convertHookPoint(px, py) {
-  // macOS Quartz CGEvent coordinates are already in global DIP points
-  if (IS_MAC) {
-    return { x: px, y: py };
-  }
-  try {
-    return screen.screenToDipPoint({ x: px, y: py });
-  } catch (_) {
-    return { x: px, y: py };
-  }
-}
-
-// Graceful 60Hz cursor polling fallback (used on pure Wayland, macOS before Accessibility is granted, or dev without compiled helper)
-function startFallbackCursorPolling() {
-  if (fallbackPollTimer || isQuitting) return;
-  let lastX = null;
-  let lastY = null;
-  fallbackPollTimer = setInterval(() => {
-    if (isQuitting || !settings.enabled) return;
-    try {
-      const pt = screen.getCursorScreenPoint();
-      if (pt && (pt.x !== lastX || pt.y !== lastY)) {
-        lastX = pt.x;
-        lastY = pt.y;
-        lastCursorDip = pt;
-        broadcastHookEvent({ type: 'move', x: pt.x, y: pt.y });
-      }
-    } catch (_) {}
-  }, 16);
-}
-
-function stopFallbackCursorPolling() {
-  if (fallbackPollTimer) {
-    clearInterval(fallbackPollTimer);
-    fallbackPollTimer = null;
-  }
-}
-
-function getNativeHookBinaryPath() {
-  const binName = IS_WIN ? 'win-hook.exe' : IS_MAC ? 'mac-hook' : IS_LINUX ? 'linux-hook' : null;
-  if (!binName) return null;
-  return app.isPackaged
-    ? path.join(process.resourcesPath, 'native', 'bin', binName)
-    : path.join(__dirname, '..', '..', 'native', 'bin', binName);
-}
-
-function startNativeHook() {
-  const exePath = getNativeHookBinaryPath();
-  if (!exePath || !fs.existsSync(exePath)) {
-    console.warn('[MeowCursor] Native hook binary not found, falling back to 60Hz cursor polling:', exePath);
-    startFallbackCursorPolling();
-    return;
-  }
-
-  // Ensure executable permission on POSIX systems
-  if (!IS_WIN) {
-    try {
-      fs.chmodSync(exePath, 0o755);
-    } catch (_) {}
-  }
-
-  receivedNativeMove = false;
-  permissionNeededKind = null;
-
-  hookProc = spawn(exePath, [String(process.pid)], {
-    stdio: ['pipe', 'pipe', 'pipe'],
-    windowsHide: true
+mouse.on('ready', tellHelper);
+mouse.on('event', (ev) => {
+  overlays.send('hook:event', ev);
+  if (ev.type === 'move') settleArrow(false);
+});
+if (desk) {
+  desk.on('change', (kind) => {
+    if (kind !== 'screens') return;
+    for (const o of overlays.alive()) if (o.full !== isFull(o)) tellFull(o);
+    settleArrow(false);
   });
-
-  let stdoutBuffer = '';
-  let lastMoveSendMs = 0;
-  let trailingMoveLine = null;
-  let trailingMoveTimer = null;
-
-  function flushTrailingMove() {
-    trailingMoveTimer = null;
-    if (trailingMoveLine) {
-      const lineToSend = trailingMoveLine;
-      trailingMoveLine = null;
-      lastMoveSendMs = Date.now();
-      handleHookLine(lineToSend);
-    }
-  }
-
-  hookProc.stdout.on('data', (chunk) => {
-    stdoutBuffer += chunk.toString('utf8');
-    let nlIndex;
-    let pendingMoveLine = null;
-    while ((nlIndex = stdoutBuffer.indexOf('\n')) !== -1) {
-      const line = stdoutBuffer.slice(0, nlIndex).trim();
-      stdoutBuffer = stdoutBuffer.slice(nlIndex + 1);
-      if (!line) continue;
-      // Coalesce burst mouse-move lines within the same chunk so IPC never queues up on high-Hz mice
-      if (line.startsWith('M ')) {
-        pendingMoveLine = line;
-      } else {
-        if (pendingMoveLine || trailingMoveLine) {
-          const lineToSend = pendingMoveLine || trailingMoveLine;
-          pendingMoveLine = null;
-          trailingMoveLine = null;
-          if (trailingMoveTimer) { clearTimeout(trailingMoveTimer); trailingMoveTimer = null; }
-          lastMoveSendMs = Date.now();
-          handleHookLine(lineToSend);
-        }
-        handleHookLine(line);
-      }
-    }
-    if (pendingMoveLine) {
-      const now = Date.now();
-      const elapsed = now - lastMoveSendMs;
-      if (elapsed >= 6) {
-        if (trailingMoveTimer) { clearTimeout(trailingMoveTimer); trailingMoveTimer = null; }
-        trailingMoveLine = null;
-        lastMoveSendMs = now;
-        handleHookLine(pendingMoveLine);
-      } else {
-        trailingMoveLine = pendingMoveLine;
-        if (!trailingMoveTimer) {
-          trailingMoveTimer = setTimeout(flushTrailingMove, Math.max(1, 6 - elapsed));
-        }
-      }
-    }
-  });
-
-  hookProc.stderr.on('data', (chunk) => {
-    console.error('[native-hook stderr]', chunk.toString('utf8'));
-  });
-
-  hookProc.on('error', (err) => {
-    console.error('[MeowCursor] Failed to launch native hook:', err);
-    hookProc = null;
-    startFallbackCursorPolling();
-  });
-
-  hookProc.on('exit', (code) => {
-    hookProc = null;
-    if (isQuitting) return;
-    // On Linux Wayland without X11/XInput2, helper exits with codes 2..4 — switch cleanly to fallback poller without respawn loop
-    if (IS_LINUX && code && code >= 2 && code <= 4) {
-      console.warn('[MeowCursor] X11 XInput2 unavailable (code ' + code + '), using 60Hz cursor polling fallback.');
-      startFallbackCursorPolling();
-      return;
-    }
-    setTimeout(() => {
-      if (!isQuitting && !hookProc) startNativeHook();
-    }, 1500);
-  });
-}
-
-function handleHookLine(line) {
-  const parts = line.split(' ');
-  const code = parts[0];
-
-  if (code === 'READY') {
-    syncOverlayHwndsToHook();
-    syncSystemCursorVisibility();
-    return;
-  }
-  if (code === 'PERMISSION_NEEDED') {
-    permissionNeededKind = parts[1] || 'accessibility';
-    startFallbackCursorPolling();
-    syncSystemCursorVisibility();
-    updateTrayMenu();
-    if (settingsWindow && !settingsWindow.isDestroyed()) {
-      settingsWindow.webContents.send('system:permissionNeeded', permissionNeededKind);
-    }
-    return;
-  }
-  if (code === 'M' && parts.length >= 3) {
-    if (!receivedNativeMove) {
-      receivedNativeMove = true;
-      stopFallbackCursorPolling();
-    }
-    const dip = convertHookPoint(Number(parts[1]), Number(parts[2]));
-    lastCursorDip = dip;
-    broadcastHookEvent({ type: 'move', x: dip.x, y: dip.y });
-    return;
-  }
-  if (code === 'D' && parts.length >= 4) {
-    const dip = convertHookPoint(Number(parts[2]), Number(parts[3]));
-    broadcastHookEvent({ type: 'down', button: Number(parts[1]), x: dip.x, y: dip.y });
-    return;
-  }
-  if (code === 'U' && parts.length >= 4) {
-    const dip = convertHookPoint(Number(parts[2]), Number(parts[3]));
-    broadcastHookEvent({ type: 'up', button: Number(parts[1]), x: dip.x, y: dip.y });
-    return;
-  }
-  if (code === 'W' && parts.length >= 4) {
-    const dip = convertHookPoint(Number(parts[2]), Number(parts[3]));
-    broadcastHookEvent({ type: 'wheel', delta: Number(parts[1]), x: dip.x, y: dip.y });
-    return;
-  }
-  if (code === 'V' && parts.length >= 2) {
-    broadcastHookEvent({ type: 'volume', kind: parts[1] });
-    return;
-  }
-  if (code === 'C' && parts.length >= 2) {
-    broadcastHookEvent({ type: 'cursorKind', kind: parts[1] });
-  }
-}
-
-function stopNativeHook() {
-  stopFallbackCursorPolling();
-  if (!hookProc) return;
-  try {
-    sendHookCommand('CURSOR_RESTORE');
-    sendHookCommand('QUIT');
-  } catch (_) {}
-  const proc = hookProc;
-  hookProc = null;
-  setTimeout(() => {
-    try {
-      if (proc && !proc.killed) proc.kill();
-    } catch (_) {}
-  }, 350);
-}
-
-// ==================== MULTI-MONITOR OVERLAY WINDOWS ====================
-function destroyOverlayWindows() {
-  for (const win of overlayWindows) {
-    try {
-      if (win && !win.isDestroyed()) win.destroy();
-    } catch (_) {}
-  }
-  overlayWindows = [];
-}
-
-function createOverlayWindows() {
-  destroyOverlayWindows();
-  const displays = screen.getAllDisplays();
-  const primaryId = screen.getPrimaryDisplay().id;
-
-  for (const d of displays) {
-    const { x, y, width, height } = d.bounds;
-    const isPrimary = d.id === primaryId;
-
-    const winOpts = {
-      x,
-      y,
-      width,
-      height,
-      transparent: true,
-      frame: false,
-      thickFrame: false,
-      // On Windows, resizable: false causes Chromium to clamp height to workArea (stopping right above the Taskbar!).
-      // Keeping resizable: true + thickFrame: false + click-through allows covering 100% of d.bounds including the Taskbar.
-      resizable: IS_WIN ? true : false,
-      movable: false,
-      minimizable: false,
-      maximizable: false,
-      closable: false,
-      focusable: false,
-      skipTaskbar: true,
-      hasShadow: false,
-      show: false,
-      alwaysOnTop: true,
-      enableLargerThanScreen: true,
-      webPreferences: {
-        preload: path.join(__dirname, 'preload.js'),
-        contextIsolation: true,
-        nodeIntegration: false,
-        backgroundThrottling: false
-      }
-    };
-
-    if (IS_MAC) {
-      winOpts.hiddenInMissionControl = true;
-    } else if (IS_LINUX) {
-      winOpts.type = 'toolbar';
-    }
-
-    const win = new BrowserWindow(winOpts);
-    win._targetDisplayBounds = { x, y, width, height };
-
-    win.setIgnoreMouseEvents(true, { forward: false });
-    if (IS_MAC) {
-      win.setAlwaysOnTop(true, 'screen-saver', 1);
-      win.setVisibleOnAllWorkspaces(true, {
-        visibleOnFullScreen: true,
-        skipTransformProcessType: true
-      });
-    } else {
-      win.setAlwaysOnTop(true, 'screen-saver');
-      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-      if (IS_WIN) {
-        win.setBounds(win._targetDisplayBounds);
-      }
-    }
-    try {
-      win.setContentProtection(!settings.showInScreenshots);
-    } catch (_) {}
-
-    const query = `?x=${x}&y=${y}&w=${width}&h=${height}&primary=${isPrimary ? '1' : '0'}`;
-    win.loadFile(path.join(__dirname, '..', 'overlay', 'overlay.html'), {
-      search: query
-    });
-
-    win.once('ready-to-show', () => {
-      if (!win.isDestroyed()) {
-        if (IS_WIN) win.setBounds(win._targetDisplayBounds);
-        win.showInactive();
-        if (IS_WIN) {
-          win.setBounds(win._targetDisplayBounds);
-          setTimeout(() => {
-            if (!win.isDestroyed()) {
-              win.setBounds(win._targetDisplayBounds);
-              win.setAlwaysOnTop(true, 'screen-saver');
-              win.moveTop();
-              syncOverlayHwndsToHook();
-            }
-          }, 180);
-        }
-        win.setAlwaysOnTop(true, 'screen-saver', IS_MAC ? 1 : 0);
-        if (typeof win.moveTop === 'function') win.moveTop();
-        if (lastCursorDip) {
-          win.webContents.send('hook:event', { type: 'move', x: lastCursorDip.x, y: lastCursorDip.y });
-        }
-        syncOverlayHwndsToHook();
-        if (isPrimary) {
-          primaryOverlayReady = true;
-          syncSystemCursorVisibility();
-        }
-      }
-    });
-
-    overlayWindows.push(win);
-  }
-}
-
-function updateOverlayProtection() {
-  const protect = !settings.showInScreenshots;
-  for (const win of overlayWindows) {
-    if (win && !win.isDestroyed()) {
-      try {
-        win.setContentProtection(protect);
-      } catch (_) {}
-    }
-  }
 }
 
 // ==================== MAIN SETTINGS WINDOW ====================
@@ -501,12 +155,6 @@ function createSettingsWindow() {
   });
 
   settingsWindow.loadFile(path.join(__dirname, '..', 'settings', 'index.html'));
-
-  settingsWindow.webContents.once('did-finish-load', () => {
-    if (permissionNeededKind && settingsWindow && !settingsWindow.isDestroyed()) {
-      settingsWindow.webContents.send('system:permissionNeeded', permissionNeededKind);
-    }
-  });
 
   settingsWindow.on('close', (e) => {
     if (!isQuitting) {
@@ -549,11 +197,6 @@ function buildTrayIcon(paused) {
   return nativeImage.createFromBuffer(createCatIconPng(32, paused));
 }
 
-function openMacAccessibilitySettings() {
-  if (!IS_MAC) return;
-  shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility').catch(() => {});
-}
-
 function updateTrayMenu() {
   if (!tray) return;
   const zh = settings.language !== 'en';
@@ -577,24 +220,14 @@ function updateTrayMenu() {
     },
     {
       label: zh ? '恢复系统原指针' : 'Restore System Cursor',
-      click: () => sendHookCommand('CURSOR_FORCE_RESTORE')
-    }
-  ];
-
-  if (IS_MAC && permissionNeededKind) {
-    template.push({
-      label: zh ? '授予辅助功能权限（解锁点击/滚轮）' : 'Grant Accessibility Permission…',
-      click: () => openMacAccessibilitySettings()
-    });
-  }
-
-  template.push(
+      click: () => mouse.helper.send('CURSOR_FORCE_RESTORE')
+    },
     { type: 'separator' },
     {
       label: zh ? '退出 MeowCursor' : 'Quit MeowCursor',
       click: () => quitCleanly()
     }
-  );
+  ];
 
   tray.setContextMenu(Menu.buildFromTemplate(template));
 }
@@ -687,11 +320,7 @@ function broadcastSettings() {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.webContents.send('settings:updated', settings);
   }
-  for (const win of overlayWindows) {
-    if (win && !win.isDestroyed()) {
-      win.webContents.send('settings:updated', settings);
-    }
-  }
+  overlays.send('settings:updated', settings);
 }
 
 function applySettingsPatch(partial) {
@@ -699,24 +328,25 @@ function applySettingsPatch(partial) {
   const prevScreenshots = settings.showInScreenshots;
   const prevAutoLaunch = settings.startWithWindows;
 
-  settings = Object.assign({}, settings, partial);
-  if (partial && partial.actions) {
-    settings.actions = Object.assign({}, settings.actions, partial.actions);
-  }
-  if (partial && partial.specialActions) {
-    settings.specialActions = Object.assign({}, settings.specialActions, partial.specialActions);
-  }
+  const next = Object.assign({}, settings, partial);
+  for (const group of ['actions', 'specialActions', 'wears']) next[group] = Object.assign({}, settings[group], partial && partial[group]);
+  settings = complete(next);
 
   saveSettings();
   broadcastSettings();
-  syncSystemCursorVisibility();
+  tellHelper();
   updateTrayMenu();
 
   if (settings.hotkey !== prevHotkey) registerAppHotkey();
-  if (settings.showInScreenshots !== prevScreenshots) updateOverlayProtection();
+  if (settings.showInScreenshots !== prevScreenshots) overlays.protect();
   if (settings.startWithWindows !== prevAutoLaunch) applyAutoLaunch();
 
   return settings;
+}
+
+function stopHelpers() {
+  mouse.stop();
+  if (desk) desk.helper.stop();
 }
 
 function quitCleanly() {
@@ -726,8 +356,8 @@ function quitCleanly() {
     topmostInterval = null;
   }
   globalShortcut.unregisterAll();
-  stopNativeHook();
-  destroyOverlayWindows();
+  stopHelpers();
+  overlays.destroy();
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.destroy();
   }
@@ -747,8 +377,7 @@ ipcMain.on('window:hide', () => {
   }
 });
 ipcMain.on('app:quit', () => quitCleanly());
-ipcMain.on('cursor:restore', () => sendHookCommand('CURSOR_FORCE_RESTORE'));
-ipcMain.on('system:openAccessibility', () => openMacAccessibilitySettings());
+ipcMain.on('cursor:restore', () => mouse.helper.send('CURSOR_FORCE_RESTORE'));
 
 // ==================== LIFECYCLE ====================
 app.on('second-instance', () => {
@@ -763,11 +392,12 @@ app.whenReady().then(() => {
   loadSettings();
 
   const initWindows = () => {
-    createOverlayWindows();
+    overlays.build();
     createSettingsWindow();
     createTray();
     registerAppHotkey();
-    startNativeHook();
+    mouse.helper.start();
+    if (desk) desk.helper.start();
   };
 
   // On Linux X11 compositors, waiting briefly after ready ensures RGBA transparency initializes cleanly
@@ -782,35 +412,21 @@ app.whenReady().then(() => {
   const rebuildOverlays = () => {
     clearTimeout(displayDebounce);
     displayDebounce = setTimeout(() => {
-      if (!isQuitting) createOverlayWindows();
+      if (!isQuitting) overlays.build();
     }, 300);
   };
   screen.on('display-added', rebuildOverlays);
   screen.on('display-removed', rebuildOverlays);
   screen.on('display-metrics-changed', rebuildOverlays);
 
-  // Periodically assert full monitor bounds (covering Taskbar) & screen-saver topmost Z-order
   topmostInterval = setInterval(() => {
-    if (!settings.enabled || isQuitting) return;
-    for (const win of overlayWindows) {
-      if (win && !win.isDestroyed()) {
-        if (IS_WIN && win._targetDisplayBounds) {
-          const b = win.getBounds();
-          const t = win._targetDisplayBounds;
-          if (b.x !== t.x || b.y !== t.y || b.width !== t.width || b.height !== t.height) {
-            win.setBounds(t);
-          }
-        }
-        win.setAlwaysOnTop(true, 'screen-saver', IS_MAC ? 1 : 0);
-        if (typeof win.moveTop === 'function') win.moveTop();
-      }
-    }
+    if (settings.enabled && !isQuitting) overlays.settle();
   }, 1500);
 });
 
 app.on('before-quit', () => {
   isQuitting = true;
-  stopNativeHook();
+  stopHelpers();
 });
 
 app.on('window-all-closed', (e) => {
@@ -824,5 +440,5 @@ process.on('SIGINT', () => quitCleanly());
 process.on('SIGTERM', () => quitCleanly());
 process.on('uncaughtException', (err) => {
   console.error('[MeowCursor] Uncaught exception:', err);
-  stopNativeHook();
+  stopHelpers();
 });

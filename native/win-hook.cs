@@ -33,6 +33,7 @@ namespace MeowCursorHook
         private const uint SPI_SETCURSORS = 0x0057;
         private const uint OCR_NORMAL = 32512;
         private const uint OCR_IBEAM = 32513;
+        private const uint OCR_WAIT = 32514;
         private const uint OCR_CROSS = 32515;
         private const uint OCR_SIZENWSE = 32642;
         private const uint OCR_SIZENESW = 32643;
@@ -267,6 +268,7 @@ namespace MeowCursorHook
         // Registered overlay HWNDs to keep cleanly above Taskbar, Start Menu, and Context Menus
         private static readonly object _overlayLock = new object();
         private static IntPtr[] _overlayHwnds = new IntPtr[0];
+        private static IntPtr _grip = IntPtr.Zero;
         private static readonly HashSet<long> _overlayHwndSet = new HashSet<long>();
         private static long _lastLiftTicks = 0;
         private static readonly long _minLiftIntervalTicks = (Stopwatch.Frequency * 20) / 1000; // max 50Hz
@@ -278,6 +280,7 @@ namespace MeowCursorHook
         private static IntPtr _blankCursorTemplate = IntPtr.Zero;
         private static IntPtr _hIBeam = IntPtr.Zero;
         private static IntPtr _hCross = IntPtr.Zero;
+        private static IntPtr _hArrow, _hHand, _hWait, _hStarting;
         private static IntPtr[] _hResizeCursors = new IntPtr[0];
 
         private static readonly ConcurrentQueue<string> _outQueue = new ConcurrentQueue<string>();
@@ -288,6 +291,7 @@ namespace MeowCursorHook
         private static long _lastMoveTicks = 0;
         // ~4ms (~250Hz) for ultra-snappy high-refresh-rate tracking
         private static readonly long _moveIntervalTicks = (Stopwatch.Frequency * 4) / 1000;
+        private static long _lastKeyTicks;
 
         private static void Enqueue(string line)
         {
@@ -312,6 +316,10 @@ namespace MeowCursorHook
         {
             _hIBeam = LoadCursor(IntPtr.Zero, new IntPtr((int)OCR_IBEAM));
             _hCross = LoadCursor(IntPtr.Zero, new IntPtr((int)OCR_CROSS));
+            _hArrow = LoadCursor(IntPtr.Zero, new IntPtr((int)OCR_NORMAL));
+            _hHand = LoadCursor(IntPtr.Zero, new IntPtr((int)OCR_HAND));
+            _hWait = LoadCursor(IntPtr.Zero, new IntPtr((int)OCR_WAIT));
+            _hStarting = LoadCursor(IntPtr.Zero, new IntPtr((int)OCR_APPSTARTING));
             _hResizeCursors = new IntPtr[]
             {
                 LoadCursor(IntPtr.Zero, new IntPtr((int)OCR_SIZENWSE)),
@@ -357,6 +365,20 @@ namespace MeowCursorHook
                 {
                     _overlayHwndSet.Add(_overlayHwnds[i].ToInt64());
                 }
+                if (_grip != IntPtr.Zero) _overlayHwndSet.Add(_grip.ToInt64());
+            }
+            RequestImmediateLift();
+        }
+
+        private static void SetGrip(string arg)
+        {
+            long val;
+            long.TryParse(arg.Trim(), out val);
+            lock (_overlayLock)
+            {
+                if (_grip != IntPtr.Zero) _overlayHwndSet.Remove(_grip.ToInt64());
+                _grip = new IntPtr(val);
+                if (val != 0) _overlayHwndSet.Add(val);
             }
             RequestImmediateLift();
         }
@@ -445,6 +467,10 @@ namespace MeowCursorHook
 
             uint flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS;
             bool liftedAny = false;
+            if (_grip != IntPtr.Zero && IsWindow(_grip) && IsWindowVisible(_grip) && (force || NeedsTopmostLift(_grip)))
+            {
+                SetWindowPos(_grip, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
+            }
             for (int i = 0; i < hwnds.Length; i++)
             {
                 IntPtr h = hwnds[i];
@@ -533,17 +559,62 @@ namespace MeowCursorHook
                 EnsureBlankCursorTemplate();
                 if (_blankCursorTemplate == IntPtr.Zero) return;
 
-                uint[] idsToReplace = new uint[] { OCR_NORMAL, OCR_HAND, OCR_APPSTARTING };
-                for (int i = 0; i < idsToReplace.Length; i++)
-                {
-                    IntPtr copy = CopyIcon(_blankCursorTemplate);
-                    if (copy != IntPtr.Zero)
-                    {
-                        SetSystemCursor(copy, idsToReplace[i]);
-                    }
-                }
+                StartGuard();
+                BlankCursors();
                 _cursorHidden = true;
             }
+        }
+
+        private static void BlankCursors()
+        {
+            uint[] idsToReplace = new uint[] { OCR_NORMAL, OCR_HAND, OCR_APPSTARTING };
+            for (int i = 0; i < idsToReplace.Length; i++)
+            {
+                IntPtr copy = CopyIcon(_blankCursorTemplate);
+                if (copy != IntPtr.Zero)
+                {
+                    SetSystemCursor(copy, idsToReplace[i]);
+                }
+            }
+        }
+
+        // The user chose another size or colour for the pointer, and Windows has loaded all of them again.
+        private static void OnPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+        {
+            lock (_cursorLock)
+            {
+                if (_cursorHidden) BlankCursors();
+            }
+        }
+
+        // "End task" in the Task Manager ends the app with all its children at once, and nobody would be left to bring the
+        // arrow back. The guard is nobody's child: the process that started it is gone by then.
+        private static bool _guarded;
+        private static void StartGuard()
+        {
+            if (_guarded) return;
+            _guarded = true;
+            StartSelf("--guard-start " + Process.GetCurrentProcess().Id);
+        }
+
+        private static void StartSelf(string arguments)
+        {
+            try
+            {
+                ProcessStartInfo info = new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, arguments);
+                info.UseShellExecute = false;
+                info.CreateNoWindow = true;
+                info.RedirectStandardInput = info.RedirectStandardOutput = info.RedirectStandardError = true; // not the app's pipes
+                Process.Start(info);
+            }
+            catch { }
+        }
+
+        private static int Guard(int pid)
+        {
+            try { Process.GetProcessById(pid).WaitForExit(); } catch { }
+            SystemParametersInfo(SPI_SETCURSORS, 0, IntPtr.Zero, 0);
+            return 0;
         }
 
         private static void RestoreSystemCursor()
@@ -596,18 +667,18 @@ namespace MeowCursorHook
                         RequestImmediateLift();
                         break;
                     case WM_RBUTTONDOWN:
-                        Enqueue("D 2 " + info.pt.x + " " + info.pt.y);
+                        Enqueue("D 1 " + info.pt.x + " " + info.pt.y);
                         RequestImmediateLift();
                         break;
                     case WM_RBUTTONUP:
-                        Enqueue("U 2 " + info.pt.x + " " + info.pt.y);
+                        Enqueue("U 1 " + info.pt.x + " " + info.pt.y);
                         RequestImmediateLift();
                         break;
                     case WM_MBUTTONDOWN:
-                        Enqueue("D 1 " + info.pt.x + " " + info.pt.y);
+                        Enqueue("D 2 " + info.pt.x + " " + info.pt.y);
                         break;
                     case WM_MBUTTONUP:
-                        Enqueue("U 1 " + info.pt.x + " " + info.pt.y);
+                        Enqueue("U 2 " + info.pt.x + " " + info.pt.y);
                         break;
                     case WM_MOUSEWHEEL:
                         short delta = (short)((info.mouseData >> 16) & 0xFFFF);
@@ -629,7 +700,8 @@ namespace MeowCursorHook
                 int msg = wParam.ToInt32();
                 if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
                 {
-                    // Privacy guarantee: inspect ONLY media volume keys; ignore all other keys.
+                    // Privacy guarantee: only the volume keys are told apart. Of every other key the app learns that one was
+                    // pressed (K), at most ten times a second, and never which.
                     KBDLLHOOKSTRUCT info = (KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(KBDLLHOOKSTRUCT));
                     if (info.vkCode == VK_VOLUME_UP)
                     {
@@ -642,6 +714,11 @@ namespace MeowCursorHook
                     else if (info.vkCode == VK_VOLUME_MUTE)
                     {
                         Enqueue("V mute");
+                    }
+                    else if (_sw.ElapsedTicks - _lastKeyTicks > Stopwatch.Frequency / 10)
+                    {
+                        _lastKeyTicks = _sw.ElapsedTicks;
+                        Enqueue("K");
                     }
                 }
             }
@@ -707,6 +784,10 @@ namespace MeowCursorHook
                     {
                         SetOverlayHwnds(cmd.Substring("OVERLAY_HWNDS ".Length));
                     }
+                    else if (cmd.StartsWith("GRIP_HWND "))
+                    {
+                        SetGrip(cmd.Substring("GRIP_HWND ".Length));
+                    }
                     else if (cmd == "OVERLAY_ACTIVE")
                     {
                         _overlaysActive = true;
@@ -760,8 +841,17 @@ namespace MeowCursorHook
                         {
                             kind = "cross";
                         }
-                        else
+                        else if (ci.hCursor == _hWait || ci.hCursor == _hStarting)
                         {
+                            kind = "wait";
+                        }
+                        else if (ci.hCursor == _hHand)
+                        {
+                            kind = "hand";
+                        }
+                        else if (ci.hCursor != _hArrow)
+                        {
+                            kind = "custom"; // a program's own, which is still there when the system's are hidden
                             for (int i = 0; i < _hResizeCursors.Length; i++)
                             {
                                 if (ci.hCursor == _hResizeCursors[i])
@@ -800,9 +890,105 @@ namespace MeowCursorHook
             }
         }
 
+        // What works on this computer, for CI and for bug reports.
+        private static int SelfTest()
+        {
+            int bad = 0;
+            Console.WriteLine("Windows {0}, {1}-bit", Environment.OSVersion.Version, IntPtr.Size * 8);
+            EnsureBlankCursorTemplate();
+            int before = InkOf(OCR_NORMAL);
+            BlankCursors();
+            int hidden = InkOf(OCR_NORMAL);
+            ForceRestoreSystemCursor();
+            int after = InkOf(OCR_NORMAL);
+            bool ok = before > 0 && hidden == 0 && after == before;
+            if (!ok) bad++;
+            Console.WriteLine("{0}  hide the arrow and bring it back: {1} pixels, {2}, {3}", ok ? "ok  " : "FAIL", before, hidden, after);
+
+            _mainThreadId = GetCurrentThreadId();
+            _mouseProc = MouseHookCallback;
+            _mouseHook = SetWindowsHookEx(WH_MOUSE_LL, _mouseProc, GetModuleHandle(null), 0);
+            Thread mover = new Thread(delegate()
+            {
+                Thread.Sleep(200);
+                mouse_event(0x8001, 20000, 20000, 0, UIntPtr.Zero); // move, absolute
+                Thread.Sleep(60);
+                mouse_event(0x8001, 30000, 30000, 0, UIntPtr.Zero);
+                Thread.Sleep(60);
+                mouse_event(0x0800, 0, 0, 120, UIntPtr.Zero); // one notch
+                Thread.Sleep(200);
+                PostThreadMessage(_mainThreadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+            });
+            mover.IsBackground = true;
+            mover.Start();
+            MSG msg;
+            while (GetMessage(out msg, IntPtr.Zero, 0, 0) > 0) DispatchMessage(ref msg);
+            UnhookWindowsHookEx(_mouseHook);
+            string heard = string.Join(" | ", _outQueue.ToArray());
+            ok = heard.Contains("M ") && heard.Contains("W 120");
+            if (!ok) bad++;
+            Console.WriteLine("{0}  hears the mouse: {1}", ok ? "ok  " : "FAIL", heard);
+            bad += Desk.SelfTest();
+            Console.WriteLine("{0} failed", bad);
+            return bad > 0 ? 1 : 0;
+        }
+
+        // How many pixels of a system cursor one can see.
+        private static int InkOf(uint id)
+        {
+            ICONINFO info;
+            if (!GetIconInfo(LoadCursor(IntPtr.Zero, new IntPtr((int)id)), out info)) return -1;
+            int ink = 0;
+            try
+            {
+                using (System.Drawing.Bitmap mask = System.Drawing.Image.FromHbitmap(info.hbmMask))
+                {
+                    int rows = info.hbmColor == IntPtr.Zero ? mask.Height / 2 : mask.Height;
+                    for (int y = 0; y < rows; y++)
+                        for (int x = 0; x < mask.Width; x++)
+                            if (mask.GetPixel(x, y).R < 128) ink++;
+                }
+            }
+            finally
+            {
+                DeleteObject(info.hbmMask);
+                if (info.hbmColor != IntPtr.Zero) DeleteObject(info.hbmColor);
+            }
+            return ink;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ICONINFO
+        {
+            public bool fIcon;
+            public int xHotspot;
+            public int yHotspot;
+            public IntPtr hbmMask;
+            public IntPtr hbmColor;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetIconInfo(IntPtr icon, out ICONINFO info);
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr thing);
+        [DllImport("user32.dll")]
+        private static extern void mouse_event(uint flags, int x, int y, int data, UIntPtr extra);
+
+        // win-hook.exe <pid of the app>          the mouse
+        // win-hook.exe <pid of the app> --desk   taskbar, windows, sound (win-desk.cs)
+        // win-hook.exe --selftest
         public static int Main(string[] args)
         {
             InitDpiAwareness();
+            int number = 0;
+            if (args.Length == 2 && args[0] == "--guard-start")
+            {
+                StartSelf("--guard " + args[1]);
+                return 0;
+            }
+            if (args.Length == 2 && args[0] == "--guard") return int.TryParse(args[1], out number) ? Guard(number) : 1;
+            if (args.Length == 1 && args[0] == "--selftest") return SelfTest();
+            if (args.Length == 2 && args[1] == "--desk") return int.TryParse(args[0], out number) ? Desk.Run(number) : 1;
             CacheStandardCursors();
             _mainThreadId = GetCurrentThreadId();
 
@@ -848,6 +1034,7 @@ namespace MeowCursorHook
             IntPtr hMod = GetModuleHandle(null);
             _mouseHook = SetWindowsHookEx(WH_MOUSE_LL, _mouseProc, hMod, 0);
             _keyHook = SetWindowsHookEx(WH_KEYBOARD_LL, _keyProc, hMod, 0);
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
             _winEventHook = SetWinEventHook(
                 EVENT_SYSTEM_FOREGROUND,
                 EVENT_SYSTEM_MENUPOPUPEND,

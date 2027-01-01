@@ -1,0 +1,140 @@
+// Runs the real app with a mouse and a desktop that are only told to it, plays a scene and takes pictures of what the
+// overlay shows.
+//   electron test/app/run.js <scene> <folder for the pictures>
+// A scene (test/app/scenes/<scene>.js) is an async function; what it gets is described at `api` below. Scenes called real*
+// use the real helpers and the real desktop of this computer.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { EventEmitter } = require('events');
+const { app, BrowserWindow, screen, desktopCapturer } = require('electron');
+const { inLog } = require('../log-picture');
+
+const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const [name, out] = [args[args.length - 2], path.resolve(args[args.length - 1] || 'shots')];
+const scene = require(`./scenes/${name}.js`), real = name.startsWith('real');
+if (process.env.SOFTWARE_GL) for (const [k, v] of [['use-gl', 'angle'], ['use-angle', 'swiftshader'], ['enable-unsafe-swiftshader'], ['ignore-gpu-blocklist']]) app.commandLine.appendSwitch(k, v);
+app.commandLine.appendSwitch('force-device-scale-factor', String(scene.dpr || 1));
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
+// Settings of its own, so nothing of the user's is touched.
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'meow-'));
+app.setPath('userData', home);
+fs.writeFileSync(path.join(home, 'settings.json'), JSON.stringify({ showInScreenshots: true, sounds: false, ...scene.settings }));
+
+const fakes = {};
+if (!real) {
+  class FakeHelper extends EventEmitter {
+    constructor(folder, more = []) {
+      super();
+      this.kind = more[0] === '--desk' ? 'desk' : 'mouse';
+      this.sent = [];
+      this.running = false;
+      fakes[this.kind] = this;
+    }
+    start() {
+      this.running = true;
+      if (this.kind === 'mouse') setImmediate(() => this.say('READY'));
+    }
+    send(line) {
+      this.sent.push(line);
+    }
+    stop() {
+      this.running = false;
+    }
+    say(...lines) {
+      this.emit('lines', lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))));
+    }
+  }
+  FakeHelper.canDesk = true;
+  require('../../src/main/hook').Helper = FakeHelper;
+}
+require('../../src/main/index.js');
+
+const wait = (seconds) => new Promise((r) => setTimeout(r, seconds * 1000));
+const problems = [];
+const pages = (part) => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.webContents.getURL().includes(part));
+app.on('web-contents-created', (_e, c) => {
+  c.on('console-message', (...a) => {
+    const m = a[0] && a[0].message !== undefined ? a[0] : { level: a[1], message: a[2] };
+    if (m.level === 'error' || m.level === 3) problems.push(`${path.basename(c.getURL().split('?')[0])}: ${m.message}`);
+  });
+  c.on('render-process-gone', (_x, d) => problems.push('a page has crashed: ' + d.reason));
+});
+
+app.whenReady().then(async () => {
+  const until = async (test, seconds, what) => {
+    for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(0.05)) {
+      const v = await test();
+      if (v) return v;
+    }
+    problems.push(`waited ${seconds} s in vain for ${what}`);
+  };
+  fs.mkdirSync(out, { recursive: true });
+  const overlay = await until(() => pages('overlay.html').find((w) => w.isVisible()), 15, 'the overlay');
+  const d = screen.getPrimaryDisplay(), { width: W, height: H } = d.bounds;
+  let desktop = null; // the last thing the app was told about the desktop, to draw it under the pictures
+
+  // ---- what a scene can do
+  const api = {
+    W, H, wait, until, problems, app, fakes,
+    in: (code) => overlay.webContents.executeJavaScript(code, true),
+    settings: (patch) => pages('settings/index.html')[0].webContents.executeJavaScript(`meowAPI.updateSettings(${JSON.stringify(patch)})`),
+    check(ok, what) {
+      console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}`);
+      if (!ok) problems.push(what);
+    },
+    mouse: {
+      x: W / 2, y: H / 2,
+      say: (...lines) => fakes.mouse.say(...lines),
+      // to a place, in a straight line, in so many seconds
+      async go(x, y, seconds = 0) {
+        const from = { x: this.x, y: this.y }, n = Math.max(1, Math.round(seconds * 60));
+        for (let i = 1; i <= n; i++) {
+          this.x = Math.round(from.x + ((x - from.x) * i) / n);
+          this.y = Math.round(from.y + ((y - from.y) * i) / n);
+          fakes.mouse.say(`M ${this.x} ${this.y}`);
+          await wait(1 / 60);
+        }
+      },
+      down: (button = 0) => fakes.mouse.say(`D ${button} ${api.mouse.x} ${api.mouse.y}`),
+      up: (button = 0) => fakes.mouse.say(`U ${button} ${api.mouse.x} ${api.mouse.y}`),
+      async click(button = 0) {
+        this.down(button);
+        await wait(0.07);
+        this.up(button);
+      },
+      wheel: (amount) => fakes.mouse.say(`W ${amount} ${api.mouse.x} ${api.mouse.y}`)
+    },
+    // Tells the app about the desktop. place = [x, y, width, height]
+    desk(screens, windows) {
+      if (screens) fakes.desk.say({ t: 'desk', screens: (desktop = { ...desktop, screens }).screens });
+      if (windows) fakes.desk.say({ t: 'windows', list: (desktop = { ...desktop, windows }).windows });
+    },
+    // A picture of the overlay on a plain desktop.
+    async shot(title, crop) {
+      const file = path.join(out, `${name}-${title}.png`);
+      if (real) {
+        const size = { width: W * d.scaleFactor, height: H * d.scaleFactor };
+        const all = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+        if (!all.length) return problems.push('this computer shows no screen to take a picture of');
+        fs.writeFileSync(file, (crop ? all[0].thumbnail.crop(crop) : all[0].thumbnail).toPNG());
+        return inLog(file);
+      }
+      const top = (await overlay.webContents.capturePage()).toDataURL();
+      const png = await painter.webContents.executeJavaScript(`paint(${JSON.stringify({ W, H, desktop, top, crop, dark: scene.dark, at: { x: api.mouse.x, y: api.mouse.y } })})`);
+      fs.writeFileSync(file, Buffer.from(png.split(',')[1], 'base64'));
+      inLog(file);
+    }
+  };
+  const painter = new BrowserWindow({ show: false });
+  await painter.loadFile(path.join(__dirname, 'desktop.html'));
+
+  try {
+    await scene(api);
+  } catch (e) {
+    problems.push(String(e.stack || e));
+  }
+  console.log(problems.length ? 'FAILED\n' + [...new Set(problems)].join('\n') : 'OK');
+  app.exit(problems.length ? 1 : 0);
+});

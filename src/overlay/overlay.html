@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;" />
   <title>MeowCursor Overlay</title>
   <style>
     html, body {
@@ -30,6 +30,14 @@
   <script src="../shared/soundEngine.js"></script>
   <script src="../shared/petRenderer.js"></script>
   <script src="../shared/stateMachine.js"></script>
+  <script src="../pets/engine.js"></script>
+  <script src="../pets/clay.js"></script>
+  <script src="../pets/puwpet-shader.js"></script>
+  <script src="../pets/puwpet.js"></script>
+  <script src="../pets/dotkin.js"></script>
+  <script src="../pets/schnauzer.js"></script>
+  <script src="../pets/catalog.js"></script>
+  <script src="./pointerPet.js"></script>
   <script src="./overlay.js"></script>
 </body>
 </html>

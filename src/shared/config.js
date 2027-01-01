@@ -23,6 +23,11 @@ const DEFAULT_SETTINGS = {
   alwaysInFront: true,
   showEverywhere: false,
   showInScreenshots: false,
+  hideInFullscreen: true, // games, films, presentations: the pet and its pointer go, the system's arrow comes back
+  yieldWhenTyping: true, // it turns pale while you type, until the mouse moves
+
+  // What dotkin's animals have on: names from the wardrobe in src/pets/dotkin.js, or null
+  wears: { neck: null, head: null, face: null },
 
   // Individual actions (special = master switch for signature interactions)
   actions: {
@@ -115,6 +120,10 @@ const I18N = {
     showEverywhereDesc: '悬停文字输入框时仍显示在光标旁',
     showInScreenshotsTitle: '在截屏和录屏中显示',
     showInScreenshotsDesc: '默认在截屏、录屏和屏幕共享中自动隐藏',
+    hideInFullscreenTitle: '全屏时隐藏',
+    hideInFullscreenDesc: '玩游戏、看视频、放映时自动让开，系统指针照常显示',
+    yieldWhenTypingTitle: '打字时变淡',
+    yieldWhenTypingDesc: '动一下鼠标就回来；毛绒宠物会跟着敲小键盘',
     modeThemed: '专属道具',
     modePaw: '猫爪印',
     modeDot: '小圆点',
@@ -164,6 +173,15 @@ const I18N = {
       volume: { label: '音量键', desc: '按键盘音量键时兴奋跳起' },
       play: { label: '玩道具', desc: '点击或闲置时扑玩专属道具' },
       special: { label: '专属互动', desc: '每只动物按习性与光标互动的总开关' }
+    },
+    // 非软陶宠物的说法
+    liveStates: {
+      scroll: { label: '滚轮', desc: '滚动页面时打滚' },
+      shake: { label: '晃动', desc: '快速甩鼠标会头晕' },
+      rest: { label: '休息', desc: '坐下、伸懒腰，久了就睡着' },
+      volume: { label: '音量键', desc: '调音量时叫一声' },
+      play: { label: '零食', desc: '住在 Dock 时可以喂它' },
+      special: { label: '抚摸', desc: '住在 Dock 时来回摸它会蹭手' }
     },
     specialPerPetTitle: '逐只专属互动',
     specialPerPetDesc: '关掉后这只动物不再主动与光标互动（点它本体也不触发）',
@@ -220,6 +238,10 @@ const I18N = {
     showEverywhereDesc: 'Also over text fields, beside the text cursor',
     showInScreenshotsTitle: 'Show in screenshots',
     showInScreenshotsDesc: 'Also in recordings and shared screens',
+    hideInFullscreenTitle: 'Hide in full screen',
+    hideInFullscreenDesc: 'Games, films and presentations get your normal pointer back',
+    yieldWhenTypingTitle: 'Fade while you type',
+    yieldWhenTypingDesc: 'Move the mouse and it is back. Plush pets type along instead',
     modeThemed: 'Pet toy',
     modePaw: 'Paw print',
     modeDot: 'Dot',
@@ -272,6 +294,15 @@ const I18N = {
       play: { label: 'Toy play', desc: 'Pokes & plays with its cursor toy' },
       special: { label: 'Signature moves', desc: 'Master switch for per-pet cursor interactions' }
     },
+    // for the pets that are not made of clay
+    liveStates: {
+      scroll: { label: 'Scroll', desc: 'Rolls over while you scroll' },
+      shake: { label: 'Shake', desc: 'Gets dizzy when you shake the mouse' },
+      rest: { label: 'Rest', desc: 'Sits, stretches, and falls asleep in the end' },
+      volume: { label: 'Volume keys', desc: 'Says something when you change the volume' },
+      play: { label: 'Snack', desc: 'Feed it while it lives on the Dock' },
+      special: { label: 'Petting', desc: 'Stroke it while it lives on the Dock' }
+    },
     specialPerPetTitle: 'Per-pet signature moves',
     specialPerPetDesc: 'Off means this pet stops playing with the cursor (body clicks too)',
     categories: {
@@ -285,8 +316,19 @@ const I18N = {
   }
 };
 
+// Settings as they were saved, by this version or an older one, with everything that is missing filled in.
+function complete(saved) {
+  const isPlain = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  const fill = (base, over) => {
+    const out = Object.assign({}, base, over);
+    for (const k of Object.keys(base)) if (isPlain(base[k])) out[k] = fill(base[k], isPlain(over && over[k]) ? over[k] : {});
+    return out;
+  };
+  return fill(DEFAULT_SETTINGS, isPlain(saved) ? saved : {});
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { DEFAULT_SETTINGS, I18N };
+  module.exports = { DEFAULT_SETTINGS, I18N, complete };
 } else if (typeof window !== 'undefined') {
-  window.MeowConfig = { DEFAULT_SETTINGS, I18N };
+  window.MeowConfig = { DEFAULT_SETTINGS, I18N, complete };
 }

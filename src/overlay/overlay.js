@@ -1,276 +1,104 @@
-// Full-screen per-display transparent click-through overlay renderer.
-
+// One transparent, click-through page per screen. Everything the app shows on the desktop is drawn here.
 (function () {
   const canvas = document.getElementById('overlayCanvas');
   const ctx = canvas.getContext('2d');
 
   const params = new URLSearchParams(window.location.search);
-  const displayBounds = {
+  const display = {
     x: Number(params.get('x') || 0),
     y: Number(params.get('y') || 0),
     width: Number(params.get('w') || window.innerWidth),
     height: Number(params.get('h') || window.innerHeight),
     isPrimary: params.get('primary') === '1'
   };
+  const { Pets, PointerPet, MeowConfig, MeowRenderer } = window;
+  Pets.load('clay'); // its props are on every pointer
 
-  let settings = Object.assign({}, window.MeowConfig.DEFAULT_SETTINGS);
-  let cursorKind = 'normal'; // normal | ibeam | resize | cross | hidden
-  let hasDrawnAnything = false;
-  // Dirty-rectangle tracking: clears ONLY the small pet+cursor region (~40x faster than clearing 4K screen every 16ms!)
-  let dirtyRect = null;
+  const pointerPet = new PointerPet(display, display.isPrimary);
+  let settings = null;
 
-  const stickerBuffer = new window.MeowRenderer.StickerBuffer(240);
-  if (window.MeowRenderer && window.MeowRenderer.preloadAllSprites) {
-    window.MeowRenderer.preloadAllSprites();
-  }
-
-  const stateMachine = new window.PetStateMachine({
-    initialX: displayBounds.x + displayBounds.width / 2,
-    initialY: displayBounds.y + displayBounds.height / 2,
-    stopRadius: 44,
-    restDelayMs: 5500,
-    onSoundEvent: (eventType) => {
-      if (!displayBounds.isPrimary) return;
-      if (!settings.enabled || !settings.sounds) return;
-      const pet = window.MeowPets.getPetById(settings.animalId, settings.customPets);
-      const theme = settings.pointerMode === 'themed' ? pet.pointerTheme || 'yarn' : null;
-      window.MeowSound.play(pet.voice || 'cat', eventType, settings.volume, theme);
-    }
-  });
+  // Only what was drawn on is wiped again: a whole 4K screen in every frame would be most of the work.
+  let wipe = null, wipeAll = false;
 
   function resizeCanvas() {
     const dpr = window.devicePixelRatio || 1;
-    const w = Math.max(1, window.innerWidth);
-    const h = Math.max(1, window.innerHeight);
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
+    canvas.width = Math.round(Math.max(1, window.innerWidth) * dpr);
+    canvas.height = Math.round(Math.max(1, window.innerHeight) * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    dirtyRect = null;
-    hasDrawnAnything = false;
+    if (pointerPet.pet) pointerPet.pet.setDpr(dpr);
+    wipe = null;
+    wipeAll = false;
+    wake();
+  }
+
+  function applySettings(next) {
+    settings = MeowConfig.complete(next);
+    pointerPet.configure(settings);
+    wake();
+  }
+
+  // ---- the clock. While something happens there is a picture for every refresh of the screen; while everything sleeps
+  // the page does too, and wakes up as soon as the mouse moves.
+  let frame = 0, timer = 0, last = performance.now(), shown = 0;
+  function wake() {
+    if (timer) {
+      clearTimeout(timer);
+      timer = 0;
+    }
+    if (!frame) frame = requestAnimationFrame(tick);
+  }
+
+  function tick(now) {
+    frame = 0;
+    let dt = Math.min(0.5, Math.max(0.001, (now - last) / 1000));
+    last = now;
+    if (!settings) return wake();
+    const long = dt;
+    while (dt > 0) {
+      const d = Math.min(dt, 1 / 30);
+      pointerPet.step(d);
+      dt -= d;
+    }
+
+    const visible = !pointerPet.hidden() && pointerPet.near();
+    const patience = visible ? pointerPet.patience() : 0.1;
+    shown += long;
+    if (visible ? shown >= patience - 0.004 : wipe || wipeAll) {
+      const w = window.innerWidth, h = window.innerHeight;
+      if (visible && pointerPet.pet) Pets.refresh([pointerPet.pet], shown);
+      if (wipeAll) ctx.clearRect(0, 0, w, h);
+      else if (wipe) ctx.clearRect(wipe.x, wipe.y, wipe.w, wipe.h);
+      wipe = null;
+      wipeAll = false;
+      if (visible) {
+        const a = pointerPet.bounds(), x = Math.max(0, Math.floor(a.left)), y = Math.max(0, Math.floor(a.top));
+        wipe = { x, y, w: Math.max(1, Math.min(w, Math.ceil(a.right)) - x), h: Math.max(1, Math.min(h, Math.ceil(a.bottom)) - y) };
+        pointerPet.draw(ctx);
+      }
+      shown = 0;
+    }
+    if (patience >= 0.05) timer = setTimeout(wake, patience * 1000 - 8);
+    else wake();
   }
 
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
+  MeowRenderer.onSpriteLoaded(() => {
+    if (pointerPet.pet) pointerPet.pet.paperAge = Infinity;
+    pointerPet.moved = true;
+    wake();
+  });
 
-  // Subscribe to IPC from Electron main process
   if (window.meowAPI) {
-    window.meowAPI.getSettings().then((initial) => {
-      if (initial) applySettings(initial);
-    });
-
-    window.meowAPI.onSettingsUpdated((next) => {
-      applySettings(next);
-    });
-
+    window.meowAPI.getSettings().then((initial) => initial && applySettings(initial));
+    window.meowAPI.onSettingsUpdated(applySettings);
     window.meowAPI.onHookEvent((ev) => {
       if (!ev) return;
-      switch (ev.type) {
-        case 'move':
-          stateMachine.setCursor(ev.x, ev.y);
-          break;
-        case 'down':
-          stateMachine.onMouseDown(ev.button, ev.x, ev.y);
-          break;
-        case 'up':
-          stateMachine.onMouseUp(ev.button);
-          break;
-        case 'wheel':
-          if (ev.x != null && ev.y != null) {
-            stateMachine.setCursor(ev.x, ev.y);
-          }
-          stateMachine.onWheel(ev.delta);
-          break;
-        case 'volume':
-          stateMachine.triggerVolume(ev.kind);
-          break;
-        case 'cursorKind':
-          cursorKind = ev.kind || 'normal';
-          break;
-      }
+      pointerPet.event(ev);
+      if (wipe || (pointerPet.near() && !pointerPet.hidden())) wake();
     });
+  } else {
+    applySettings({}); // opened as a plain page, to try something
   }
-
-  function applySettings(next) {
-    settings = Object.assign({}, window.MeowConfig.DEFAULT_SETTINGS, next);
-    settings.actions = Object.assign({}, window.MeowConfig.DEFAULT_SETTINGS.actions, next && next.actions);
-    settings.specialActions = Object.assign(
-      {},
-      window.MeowConfig.DEFAULT_SETTINGS.specialActions,
-      next && next.specialActions
-    );
-    stateMachine.setActions(settings.actions);
-    stateMachine.setSpecialActions(settings.specialActions);
-    const pet = window.MeowPets.getPetById(settings.animalId, settings.customPets);
-    stateMachine.setPetId(pet.id, pet.archetype);
-    stateMachine.setScale(settings.scale || 1.0);
-    if (window.MeowRenderer && window.MeowRenderer.preloadPresetSprites) {
-      const resolvedPreset = window.MeowRenderer.resolveVariantPresetId
-        ? window.MeowRenderer.resolveVariantPresetId(pet, settings)
-        : settings.presetId;
-      if (resolvedPreset) {
-        window.MeowRenderer.preloadPresetSprites(pet.id, resolvedPreset);
-      }
-    }
-  }
-
-  let lastFrameMs = performance.now();
-
-  function clearPreviousDirty(w, h) {
-    if (!hasDrawnAnything) return;
-    if (dirtyRect) {
-      ctx.clearRect(dirtyRect.x, dirtyRect.y, dirtyRect.w, dirtyRect.h);
-      dirtyRect = null;
-    } else {
-      ctx.clearRect(0, 0, w, h);
-    }
-    hasDrawnAnything = false;
-  }
-
-  function tick(nowMs) {
-    const dt = (nowMs - lastFrameMs) / 1000;
-    lastFrameMs = nowMs;
-
-    const frame = stateMachine.step(dt, nowMs);
-
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-
-    if (!settings.enabled || cursorKind === 'hidden') {
-      clearPreviousDirty(w, h);
-      requestAnimationFrame(tick);
-      return;
-    }
-
-    // Convert global DIP coordinates into this monitor's local canvas coordinates
-    const localCursorX = frame.cursorX - displayBounds.x;
-    const localCursorY = frame.cursorY - displayBounds.y;
-    const localPetX = frame.petX - displayBounds.x;
-    const localPetY = frame.petY - displayBounds.y;
-
-    const margin = 160 * (settings.scale || 1);
-    const cursorInView =
-      localCursorX >= -margin &&
-      localCursorX <= w + margin &&
-      localCursorY >= -margin &&
-      localCursorY <= h + margin;
-    const petInView =
-      localPetX >= -margin &&
-      localPetX <= w + margin &&
-      localPetY >= -margin &&
-      localPetY <= h + margin;
-
-    if (!cursorInView && !petInView) {
-      clearPreviousDirty(w, h);
-      requestAnimationFrame(tick);
-      return;
-    }
-
-    clearPreviousDirty(w, h);
-
-    const isOverText = cursorKind === 'ibeam';
-    const isSpecialOsCursor = cursorKind === 'resize' || cursorKind === 'cross';
-
-    // When hovering text fields and "Show everywhere" is OFF, stay politely out of the way
-    if (isOverText && !settings.showEverywhere) {
-      requestAnimationFrame(tick);
-      return;
-    }
-
-    hasDrawnAnything = true;
-    const petOffsetX = isOverText ? (frame.facing >= 0 ? 14 : -14) : 0;
-    const pad = Math.ceil(136 * Math.max(0.95, settings.scale || 1, settings.pointerSize || 1));
-    const minX = Math.max(0, Math.floor(Math.min(localPetX + petOffsetX, localCursorX) - pad));
-    const minY = Math.max(0, Math.floor(Math.min(localPetY, localCursorY) - pad));
-    const maxX = Math.min(w, Math.ceil(Math.max(localPetX + petOffsetX, localCursorX) + pad));
-    const maxY = Math.min(h, Math.ceil(Math.max(localPetY, localCursorY) + pad));
-    dirtyRect = {
-      x: minX,
-      y: minY,
-      w: Math.max(1, maxX - minX),
-      h: Math.max(1, maxY - minY)
-    };
-
-    const pet = window.MeowPets.getPetById(settings.animalId, settings.customPets);
-    const petStyle = {
-      presetId: settings.presetId || null,
-      primaryColor: settings.primaryColor || pet.defaultPrimary,
-      secondaryColor: settings.secondaryColor || pet.defaultSecondary,
-      shading: settings.shading,
-      artStyle: 'clay',
-      outlineEnabled: settings.outlineEnabled,
-      outlineWidth: settings.outlineWidth,
-      scale: settings.scale || 1.0,
-      renderScale: 0.72, // Crisp ~54px desktop pet at 1.0x
-      drawGroundShadow: true
-    };
-
-    const drawMarker = () => {
-      if (settings.pointerMode === 'own' || isOverText || isSpecialOsCursor) return;
-      window.MeowRenderer.renderClickMarker(ctx, localCursorX, localCursorY, {
-        pointerMode: settings.pointerMode,
-        pointerTheme: pet.pointerTheme || 'yarn', petId: pet.id,
-        pointerColor: settings.pointerColor,
-        pointerSize: settings.pointerSize,
-        clickPulse: frame.clickPulse,
-        propSpin: frame.propSpin,
-        propWiggle: frame.propWiggle,
-        time: frame.time,
-        walkPhase: frame.walkPhase
-      });
-    };
-
-    const drawInteraction = () => {
-      if ((settings.pointerMode !== 'themed' && !frame.specialActive) || isOverText || isSpecialOsCursor) return;
-      const petOffsetX = isOverText ? (frame.facing >= 0 ? 14 : -14) : 0;
-      window.MeowRenderer.renderPropInteraction(
-        ctx,
-        localPetX + petOffsetX,
-        localPetY,
-        localCursorX,
-        localCursorY,
-        {
-          pointerMode: settings.pointerMode,
-          pointerTheme: pet.pointerTheme || 'yarn', petId: pet.id,
-          pointerColor: settings.pointerColor,
-          pointerSize: settings.pointerSize,
-          petScale: (settings.scale || 1.0) * 0.72,
-          mode: frame.mode,
-          facing: frame.facing,
-          time: frame.time,
-          propInteractActive: frame.propInteractActive,
-          propInteractProgress: frame.propInteractProgress,
-          specialActive: frame.specialActive,
-          specialEffect: frame.specialEffect,
-          specialProgress: frame.specialProgress
-        }
-      );
-    };
-
-    const drawPet = () => {
-      const petOffsetX = isOverText ? (frame.facing >= 0 ? 14 : -14) : 0;
-      window.MeowRenderer.renderPetSticker(
-        ctx,
-        localPetX + petOffsetX,
-        localPetY,
-        pet,
-        petStyle,
-        frame,
-        stickerBuffer
-      );
-    };
-
-    if (settings.alwaysInFront) {
-      drawPet();
-      drawInteraction();
-      drawMarker();
-    } else {
-      drawMarker();
-      drawInteraction();
-      drawPet();
-    }
-
-    requestAnimationFrame(tick);
-  }
-
-  requestAnimationFrame(tick);
+  window.overlay = { pointerPet, display };
 })();

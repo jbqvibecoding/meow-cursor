@@ -20,6 +20,7 @@
     "build:linux": "npm run build:hook && npm run build:icon && electron-builder --linux",
     "test": "node --test \"test/*.test.js\"",
     "sheet": "electron test/sheet/run.js",
+    "scene": "electron test/app/run.js",
     "start": "electron .",
     "dev": "electron . --dev"
   },

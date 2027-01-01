@@ -15,35 +15,30 @@ if (platform === 'win32') {
     stdio: 'inherit'
   });
 } else if (platform === 'darwin') {
-  const src = path.join(projectRoot, 'native', 'mac-hook.m');
+  const src = ['mac-hook.m', 'mac-desk.m'].map((f) => path.join(projectRoot, 'native', f));
   const out = path.join(binDir, 'mac-hook');
-  const frameworks = ['-framework', 'Cocoa', '-framework', 'CoreGraphics', '-framework', 'ApplicationServices'];
+  const frameworks = ['Cocoa', 'CoreGraphics', 'ApplicationServices', 'CoreAudio', 'AudioToolbox'].flatMap((f) => ['-framework', f]);
+  const compile = (to, ...arch) =>
+    execFileSync('clang', ['-O2', '-Wall', '-fobjc-arc', ...arch, '-mmacosx-version-min=11.0', ...src, '-o', to, ...frameworks], { stdio: 'inherit' });
 
-  // Build universal binary (arm64 + x86_64) when supported by Xcode Command Line Tools;
-  // fall back to current host architecture if one slice fails.
-  const wantUniversal = process.env.MEOW_MAC_UNIVERSAL !== '0';
-  if (wantUniversal) {
+  // One program for both kinds of Mac; only for this one if the tools cannot build the other.
+  let both = process.env.MEOW_MAC_UNIVERSAL !== '0';
+  if (both) {
     try {
-      const armOut = out + '.arm64';
-      const x64Out = out + '.x86_64';
-      execFileSync('clang', ['-O2', '-fobjc-arc', '-arch', 'arm64', '-mmacosx-version-min=11.0', src, '-o', armOut, ...frameworks], { stdio: 'inherit' });
-      execFileSync('clang', ['-O2', '-fobjc-arc', '-arch', 'x86_64', '-mmacosx-version-min=11.0', src, '-o', x64Out, ...frameworks], { stdio: 'inherit' });
-      execFileSync('lipo', ['-create', armOut, x64Out, '-output', out], { stdio: 'inherit' });
-      fs.unlinkSync(armOut);
-      fs.unlinkSync(x64Out);
-      fs.chmodSync(out, 0o755);
-      console.log('Built universal macOS native hook helper:', out);
-      process.exit(0);
+      const parts = ['arm64', 'x86_64'].map((arch) => {
+        compile(`${out}.${arch}`, '-arch', arch);
+        return `${out}.${arch}`;
+      });
+      execFileSync('lipo', ['-create', ...parts, '-output', out], { stdio: 'inherit' });
+      for (const p of parts) fs.unlinkSync(p);
     } catch (err) {
       console.warn('[build-hook] Universal build failed, falling back to native host arch:', err.message);
+      both = false;
     }
   }
-
-  execFileSync('clang', ['-O2', '-fobjc-arc', '-mmacosx-version-min=11.0', src, '-o', out, ...frameworks], {
-    stdio: 'inherit'
-  });
+  if (!both) compile(out);
   fs.chmodSync(out, 0o755);
-  console.log('Built macOS native hook helper:', out);
+  console.log(`Built ${both ? 'universal ' : ''}macOS native helper:`, out);
 } else if (platform === 'linux') {
   const src = path.join(projectRoot, 'native', 'linux-hook.c');
   const out = path.join(binDir, 'linux-hook');

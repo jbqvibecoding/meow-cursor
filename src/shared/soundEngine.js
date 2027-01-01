@@ -1,6 +1,8 @@
 // Procedural Web Audio API sound synthesizer — cute animal noises with zero external audio dependencies.
 
 (function (globalScope) {
+  const HERE = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
+
   class SoundEngine {
     constructor() {
       this.ctx = null;
@@ -56,6 +58,9 @@
           break;
         case 'cat_high':
           this.playMeow(ctx, t, gainScale, eventType === 'volume' ? 1.32 : 1.18);
+          break;
+        case 'schnauzer':
+          this.playBark(ctx, t, gainScale, eventType === 'volume' || eventType === 'special');
           break;
         case 'dog':
           this.playYip(ctx, t, gainScale, eventType === 'volume' ? 1.12 : 1.0);
@@ -147,6 +152,28 @@
 
       osc.start(t);
       osc.stop(t + 0.16);
+    }
+
+    // The schnauzer's own voice: three recordings that pet-cursor-win synthesized (MIT, see src/assets/sounds).
+    playBark(ctx, t, vol, loud) {
+      const names = loud ? ['bark1', 'bark2'] : ['yip1', 'bark1'], name = names[(Math.random() * names.length) | 0];
+      this.samples = this.samples || {};
+      if (!this.samples[name]) {
+        this.samples[name] = fetch(new URL(`../assets/sounds/${name}.wav`, HERE))
+          .then((r) => r.arrayBuffer())
+          .then((b) => ctx.decodeAudioData(b))
+          .catch(() => null);
+      }
+      this.samples[name].then((sample) => {
+        if (!sample) return this.playYip(ctx, ctx.currentTime, vol, 0.9);
+        const from = ctx.createBufferSource(), gain = ctx.createGain();
+        from.buffer = sample;
+        from.playbackRate.value = 0.96 + Math.random() * 0.1;
+        gain.gain.value = vol * 1.6;
+        from.connect(gain);
+        gain.connect(ctx.destination);
+        from.start();
+      });
     }
 
     playQuack(ctx, t, vol) {

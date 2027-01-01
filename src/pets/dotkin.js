@@ -48,8 +48,8 @@
       this.step(0.016);
     }
     dress() {
-      const st = this.style;
-      const has = (key) => (st.wears && st.wears[key] != null ? st.wears[key] : -1);
+      const st = this.style, items = Pets.ENGINES.dotkin.wardrobe;
+      const has = (place) => items.findIndex((i) => st.wears && i.place === place && i.key === st.wears[place]); // -1 = nothing
       const colour = (this.spec.colours || []).findIndex((c) => c.id === st.presetId);
       wasm.dress(this.me, has('neck'), has('head'), has('face'), Math.max(0, colour));
       this.paperAge = Infinity;

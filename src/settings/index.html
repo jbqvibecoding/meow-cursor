@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MeowCursor</title>
   <link rel="stylesheet" href="./styles.css" />
@@ -126,12 +126,17 @@
       <div class="workspace-body">
         <!-- ========== VIEW 1: PETS STUDIO ========== -->
         <section class="view-pane active" id="viewPets">
+          <div class="style-bar" id="styleTabs"></div>
           <div class="category-bar" id="categoryTabs"></div>
 
           <!-- Official 3D Clay Color Presets Bar (always visible, zero scrolling!) -->
           <div class="preset-bar" id="colorsWrap">
             <span class="preset-bar-label" id="coloursSectionLabel">短毛黑猫 · 配色</span>
             <div class="preset-pills" id="colorPresets"></div>
+          </div>
+          <div class="preset-bar" id="wardrobeBar" style="display: none;">
+            <span class="preset-bar-label" id="wardrobeLabel">穿戴</span>
+            <div class="preset-pills" id="wardrobePills"></div>
           </div>
 
           <div class="animal-grid" id="animalGrid"></div>
@@ -156,7 +161,7 @@
               </div>
             </div>
 
-            <div class="dual-toggles">
+            <div class="dual-toggles" id="clayToggles">
               <div class="mini-toggle-card">
                 <div>
                   <div class="mini-toggle-title" id="outlineTitle">贴纸白边</div>
@@ -318,6 +323,28 @@
                 <span class="slider"></span>
               </label>
             </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="row-title" id="hideInFullscreenTitle">全屏时隐藏</div>
+                <div class="row-sub" id="hideInFullscreenDesc">玩游戏、看视频、放映时自动让开，系统指针照常显示</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggleHideInFullscreen" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="row-title" id="yieldWhenTypingTitle">打字时变淡</div>
+                <div class="row-sub" id="yieldWhenTypingDesc">动一下鼠标就回来；毛绒宠物会跟着敲小键盘</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="toggleYieldWhenTyping" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
           </div>
         </section>
 
@@ -419,6 +446,14 @@
   <script src="../shared/soundEngine.js"></script>
   <script src="../shared/petRenderer.js"></script>
   <script src="../shared/stateMachine.js"></script>
+  <script src="../pets/engine.js"></script>
+  <script src="../pets/clay.js"></script>
+  <script src="../pets/puwpet-shader.js"></script>
+  <script src="../pets/puwpet.js"></script>
+  <script src="../pets/dotkin.js"></script>
+  <script src="../pets/schnauzer.js"></script>
+  <script src="../pets/catalog.js"></script>
+  <script src="./stage.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

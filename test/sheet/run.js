@@ -3,6 +3,7 @@
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { inLog } = require('../log-picture');
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--') && !a.endsWith('run.js'));
 const out = path.resolve(args[0] || 'sheet.png');
@@ -34,6 +35,7 @@ app.whenReady().then(async () => {
         return g ? g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER) : 'no WebGL2';
       })()`);
       console.log(JSON.stringify({ ...r, gpu, out }, null, 1));
+      inLog(out);
       if (r.problems.length) fail(`${r.problems.length} problems`);
       else app.exit(0);
       return;

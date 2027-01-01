@@ -6,7 +6,7 @@
   const STYLES = {
     clay: { labelZh: '软陶', labelEn: 'Clay' },
     puwpet: { labelZh: '3D 毛绒', labelEn: '3D plush' },
-    dotkin: { labelZh: '点点', labelEn: 'Dotkin' },
+    dotkin: { labelZh: 'Dotkin', labelEn: 'Dotkin' },
     schnauzer: { labelZh: '雪纳瑞', labelEn: 'Schnauzer' }
   };
   const others = ORDER.flatMap((name) => (Pets.ENGINES[name] && Pets.ENGINES[name].specs) || []);

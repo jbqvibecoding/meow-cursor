@@ -1,13 +1,15 @@
 // MeowCursor Studio — Redesigned 3-Column Tactile Clay Atelier UI
 
 (function () {
-  const { DEFAULT_SETTINGS, I18N } = window.MeowConfig;
+  const { complete, I18N } = window.MeowConfig;
+  const { Pets, StagePet } = window;
   const { PET_CATEGORIES, BUILTIN_PETS, getPetById } = window.MeowPets;
   const { StickerBuffer, renderPetSticker, renderClickMarker, renderPropInteraction } = window.MeowRenderer;
 
-  let settings = Object.assign({}, DEFAULT_SETTINGS);
+  let settings = complete({});
   let activeView = 'pets'; // 'pets' | 'actions' | 'cursor' | 'general'
   let activeCategory = 'all'; // 'all' | 'cats' | 'dogs' | 'spiders' | 'small' | 'wild' | 'custom'
+  let activeStyle = 'all'; // 'all' | one of Pets.ORDER: what they are drawn like
   let isAllStatesOpen = false;
   let recordingHotkey = false;
 
@@ -50,6 +52,29 @@
   let stageIsDragging = false;
   let stageVolumeKind = 'up';
 
+  // The stage of the pets that are not made of clay, and one little stage for each of their cards.
+  let live = null;
+  const liveCards = new Map();
+  function liveStage(pet) {
+    const style = { presetId: settings.presetId, wears: settings.wears }, scale = Math.max(0.75, Math.min(1.24, settings.scale || 1)) * 1.7;
+    const key = JSON.stringify([pet.id, style, scale]);
+    if (live && live.key === key) return live;
+    dropLive();
+    live = new StagePet(pet, { scale, dpr: window.devicePixelRatio, style });
+    live.key = key;
+    return live;
+  }
+  function liveCard(pet, mode) {
+    if (!liveCards.has(mode)) liveCards.set(mode, new StagePet(pet, { scale: 1, dpr: 1.25, style: { presetId: settings.presetId, wears: settings.wears }, loop: mode }));
+    return liveCards.get(mode);
+  }
+  function dropLive() {
+    if (live) live.free();
+    live = null;
+    for (const c of liveCards.values()) c.free();
+    liveCards.clear();
+  }
+
   const stageBuffer = new StickerBuffer(280);
   const thumbBuffers = new Map();
 
@@ -60,6 +85,7 @@
     { mode: 'shake', emoji: '💫', zh: '头晕', en: 'Dizzy' },
     { mode: 'special', emoji: '✨', zh: '专属', en: 'Special' }
   ];
+  const PETTING = { mode: 'special', emoji: '💗', zh: '抚摸', en: 'Stroke' }; // instead, for those without a move of their own
   const ALL_STATES = ['move', 'click', 'drag', 'scroll', 'shake', 'rest', 'volume', 'play', 'special'];
 
   const POINTER_COLOR_SWATCHES = ['#16161a', '#ef7d3b', '#e5544d', '#3b82f6', '#10b981', '#ffffff'];
@@ -73,6 +99,15 @@
   function isZh() {
     return settings.language !== 'en';
   }
+
+  const petNow = () => Pets.find(settings.animalId, settings.customPets);
+  const isClay = (pet) => !pet.engine;
+  // The clay pet whose toy is on the pointer: every clay pet has its own, the others borrow one.
+  const toyOf = (pet) => (isClay(pet) ? pet : getPetById(pet.prop));
+  const specialOf = (pet) =>
+    isClay(pet) && window.MeowInteractions ? window.MeowInteractions.getSpecialInteraction(pet.id, pet.archetype) : null;
+  // What can be switched off for those of the other engines: the rest is part of them.
+  const LIVE_SWITCHES = new Set(['move', 'click', 'drag', 'scroll', 'volume']);
 
   function petDisplayName(pet) {
     return isZh() ? pet.nameZh || pet.nameEn : pet.nameEn || pet.nameZh;
@@ -124,15 +159,15 @@
 
   function updateWorkspaceHeader() {
     const zh = isZh();
-    const count = BUILTIN_PETS.length + (settings.customPets ? settings.customPets.length : 0);
+    const count = Pets.all.length + (settings.customPets ? settings.customPets.length : 0);
     const meta = {
       pets: {
         title: zh ? '宠物工坊' : 'Pet Atelier',
-        sub: zh ? `${count} 只 3D 软陶萌宠 · 一宠一物专属挂件` : `${count} studio 3D clay pets with matching cursor charms`
+        sub: zh ? `${count} 只宠物，${Pets.ORDER.length} 种画风，都能跟着指针走` : `${count} pets in ${Pets.ORDER.length} styles to follow your pointer`
       },
       actions: {
         title: zh ? '动作与专属互动' : 'Actions & Signature Moves',
-        sub: zh ? '9 种桌面状态 + 22 套动物习性专属互动' : '9 desktop states + 22 per-pet signature cursor interactions'
+        sub: zh ? '9 种桌面状态，软陶宠物另有 22 套专属互动' : '9 desktop states, and a signature move for each of the 22 clay pets'
       },
       cursor: {
         title: zh ? '指针与显示' : 'Cursor & Display',
@@ -160,7 +195,7 @@
     if (!row) return;
     row.innerHTML = '';
     const zh = isZh();
-    STAGE_PREVIEW_BUTTONS.forEach((item) => {
+    STAGE_PREVIEW_BUTTONS.map((item) => (item.mode === 'special' && !isClay(petNow()) ? PETTING : item)).forEach((item) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'preview-chip' + (forcedStageMode === item.mode && performance.now() < forcedStageUntil ? ' active' : '');
@@ -171,15 +206,19 @@
     });
   }
 
+  // Label and description of an action, for this pet.
+  function actionText(mode, pet) {
+    const dict = t(), zh = isZh(), sp = specialOf(pet);
+    if (mode === 'special' && sp) {
+      return { label: zh ? `专属 · ${sp.labelZh}` : `Special · ${sp.labelEn}`, desc: zh ? sp.descZh : sp.descEn };
+    }
+    return (!isClay(pet) && dict.liveStates[mode]) || dict.states[mode];
+  }
+
   function buildAllStatesModal() {
     const grid = $('allStatesGrid');
     grid.innerHTML = '';
-    const dict = t();
-    const curPet = getPetById(settings.animalId, settings.customPets);
-    const spDef =
-      window.MeowInteractions && curPet
-        ? window.MeowInteractions.getSpecialInteraction(curPet.id, curPet.archetype)
-        : null;
+    const curPet = petNow();
 
     ALL_STATES.forEach((mode) => {
       const card = document.createElement('div');
@@ -193,22 +232,12 @@
 
       const name = document.createElement('div');
       name.className = 'modal-state-name';
-      name.textContent =
-        mode === 'special' && spDef
-          ? isZh()
-            ? `专属 · ${spDef.labelZh}`
-            : `Special · ${spDef.labelEn}`
-          : dict.states[mode].label;
+      name.textContent = actionText(mode, curPet).label;
       card.appendChild(name);
 
       const desc = document.createElement('div');
       desc.className = 'modal-state-desc';
-      desc.textContent =
-        mode === 'special' && spDef
-          ? isZh()
-            ? spDef.descZh
-            : spDef.descEn
-          : dict.states[mode].desc;
+      desc.textContent = actionText(mode, curPet).desc;
       card.appendChild(desc);
 
       card.addEventListener('click', () => {
@@ -223,27 +252,59 @@
     const wrap = $('categoryTabs');
     if (!wrap) return;
     wrap.innerHTML = '';
-    const dict = t();
-    const totalCount = BUILTIN_PETS.length + (settings.customPets ? settings.customPets.length : 0);
-    const cats = [{ id: 'all', labelEn: `All ${totalCount}`, labelZh: `全部 ${totalCount}` }].concat(
-      PET_CATEGORIES.slice()
-    );
-    if (Array.isArray(settings.customPets) && settings.customPets.length > 0) {
-      cats.push({ id: 'custom', labelEn: 'Custom', labelZh: '自定义' });
-    }
-    cats.forEach((cat) => {
+    const dict = t(), zh = isZh(), own = settings.customPets || [];
+    const styleKeys = Pets.ORDER.filter(Pets.has);
+    const inStyle = (style) => Pets.all.filter((p) => (style === 'all' ? Pets.has(Pets.engineOf(p)) : Pets.engineOf(p) === style));
+    const chip = (label, on, pick, cls) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'cat-tab' + (activeCategory === cat.id ? ' active' : '');
-      btn.dataset.category = cat.id;
-      btn.textContent = cat.id === 'all' ? (isZh() ? cat.labelZh : cat.labelEn) : dict.categories[cat.id] || cat.labelEn;
+      btn.className = (cls || 'cat-tab') + (on ? ' active' : '');
+      btn.textContent = label;
       btn.addEventListener('click', () => {
-        activeCategory = cat.id;
+        pick();
         renderCategoryTabs();
         renderAnimalGrid();
       });
-      wrap.appendChild(btn);
-    });
+      return btn;
+    };
+
+    const styles = $('styleTabs');
+    styles.innerHTML = '';
+    for (const key of ['all', ...styleKeys]) {
+      const name = key === 'all' ? (zh ? '全部画风' : 'All styles') : zh ? Pets.STYLES[key].labelZh : Pets.STYLES[key].labelEn;
+      styles.appendChild(
+        chip(`${name} ${inStyle(key).length}`, activeStyle === key, () => {
+          activeStyle = key;
+          if (activeCategory !== 'all' && !inStyle(key).some((p) => p.category === activeCategory)) activeCategory = 'all';
+        }, 'style-tab')
+      );
+    }
+
+    const cats = PET_CATEGORIES.filter((c) => inStyle(activeStyle).some((p) => p.category === c.id));
+    wrap.appendChild(chip(zh ? '全部' : 'All', activeCategory === 'all', () => (activeCategory = 'all')));
+    for (const c of cats) wrap.appendChild(chip(dict.categories[c.id] || c.labelEn, activeCategory === c.id, () => (activeCategory = c.id)));
+    if (own.length) {
+      wrap.appendChild(
+        chip(dict.categories.custom, activeCategory === 'custom', () => {
+          activeCategory = 'custom';
+          activeStyle = 'all';
+        })
+      );
+    }
+  }
+
+  // Pictures of the other engines' pets for the cards. Painting one takes a while, so each is made once for each look.
+  const portraits = new Map();
+  function portraitOf(pet) {
+    const look = pet.id === settings.animalId ? { presetId: settings.presetId, wears: settings.wears } : {};
+    const key = JSON.stringify([pet.id, look]);
+    if (!portraits.has(key)) {
+      const big = pet.temper.room && pet.temper.room[0] >= 100;
+      const p = Pets.portrait(pet, { scale: big ? 0.78 : 0.95, dpr: 2, style: look });
+      if (!p) return null;
+      portraits.set(key, p);
+    }
+    return portraits.get(key);
   }
 
   function renderAnimalGrid() {
@@ -252,14 +313,14 @@
     grid.innerHTML = '';
     const dict = t();
 
-    let list;
-    if (activeCategory === 'all') {
-      list = BUILTIN_PETS.concat(settings.customPets || []);
-    } else if (activeCategory === 'custom') {
-      list = settings.customPets || [];
-    } else {
-      list = BUILTIN_PETS.filter((p) => p.category === activeCategory);
-    }
+    const own = settings.customPets || [];
+    const list =
+      activeCategory === 'custom'
+        ? own
+        : Pets.all
+            .concat(activeCategory === 'all' ? own : [])
+            .filter((p) => Pets.has(Pets.engineOf(p)))
+            .filter((p) => (activeStyle === 'all' || Pets.engineOf(p) === activeStyle) && (activeCategory === 'all' || p.category === activeCategory));
 
     const buf = new StickerBuffer(136);
     list.forEach((pet) => {
@@ -277,7 +338,10 @@
       // Render crisp 3D clay pet slightly offset right, with its miniature 3D clay prop charm tucked neatly on the left!
       const isSelectedPet = settings.animalId === pet.id;
       const cardPresetId = isSelectedPet ? settings.presetId || null : null;
-      renderPetSticker(
+      if (!isClay(pet)) {
+        const p = portraitOf(pet);
+        if (p) cctx.drawImage(p.canvas, 48 - p.ox / 2, 62 - p.oy / 2, p.w / 2, p.h / 2);
+      } else renderPetSticker(
         cctx,
         48,
         36,
@@ -300,8 +364,8 @@
 
       renderClickMarker(cctx, 18, 46, {
         pointerMode: 'themed',
-        pointerTheme: pet.pointerTheme || 'yarn',
-        petId: pet.id,
+        pointerTheme: toyOf(pet).pointerTheme || 'yarn',
+        petId: toyOf(pet).id,
         pointerColor: '#16161a',
         pointerSize: 0.62,
         clickPulse: 0,
@@ -315,7 +379,7 @@
 
       const propTag = document.createElement('span');
       propTag.className = 'animal-card-prop';
-      const thKey = pet.pointerTheme || 'yarn';
+      const thKey = toyOf(pet).pointerTheme || 'yarn';
       propTag.textContent = (dict.pointerThemes && dict.pointerThemes[thKey]) || '';
 
       card.appendChild(c);
@@ -323,15 +387,15 @@
       card.appendChild(propTag);
 
       card.addEventListener('click', () => {
-        const defaultPresetId = (pet.presets && pet.presets[0] && pet.presets[0].id) || null;
+        const first = (pet.presets || pet.colours || [])[0], defaultPresetId = (first && first.id) || null;
         if (window.MeowRenderer && window.MeowRenderer.preloadPresetSprites && Array.isArray(pet.presets)) {
           pet.presets.forEach((pr) => window.MeowRenderer.preloadPresetSprites(pet.id, pr.id));
         }
         patchSettings({
           animalId: pet.id,
           presetId: defaultPresetId,
-          primaryColor: pet.defaultPrimary,
-          secondaryColor: pet.defaultSecondary
+          primaryColor: pet.defaultPrimary || null,
+          secondaryColor: pet.defaultSecondary || null
         });
         stagePropTimer = 0.58;
         stagePropSpinVel = -12;
@@ -339,7 +403,7 @@
         renderAnimalGrid();
         renderColorPresets();
         if (settings.sounds) {
-          const theme = settings.pointerMode === 'themed' ? pet.pointerTheme || 'yarn' : null;
+          const theme = settings.pointerMode === 'themed' ? toyOf(pet).pointerTheme || 'yarn' : null;
           window.MeowSound.play(pet.voice || 'cat', 'click', settings.volume, theme);
         }
       });
@@ -349,11 +413,12 @@
   }
 
   function renderColorPresets() {
-    const pet = getPetById(settings.animalId, settings.customPets);
+    const pet = petNow();
     const dict = t();
     const wrap = $('colorPresets');
     const colorsCard = $('colorsWrap');
-    const presets = pet.presets || [];
+    const presets = pet.presets || pet.colours || [];
+    renderWardrobe(pet);
     if (colorsCard) {
       colorsCard.style.display = presets.length > 0 ? 'flex' : 'none';
     }
@@ -364,13 +429,11 @@
       : `${petDisplayName(pet)} ${dict.coloursSuffix}`;
 
     // Preload all official 3D clay color variants for the active pet so switching is zero-latency!
-    if (window.MeowRenderer && window.MeowRenderer.preloadPresetSprites) {
-      presets.forEach((pr) => window.MeowRenderer.preloadPresetSprites(pet.id, pr.id));
-    }
+    if (isClay(pet)) presets.forEach((pr) => window.MeowRenderer.preloadPresetSprites(pet.id, pr.id));
 
-    const activeVariant = window.MeowRenderer && window.MeowRenderer.resolveVariantPresetId
+    const activeVariant = isClay(pet)
       ? window.MeowRenderer.resolveVariantPresetId(pet, settings)
-      : null;
+      : presets.some((pr) => pr.id === settings.presetId) ? settings.presetId : null;
 
     wrap.innerHTML = '';
     presets.forEach((p, idx) => {
@@ -387,23 +450,37 @@
       btn.appendChild(dot);
       btn.appendChild(lbl);
       btn.addEventListener('click', () => {
-        if (window.MeowRenderer && window.MeowRenderer.preloadPresetSprites) {
-          window.MeowRenderer.preloadPresetSprites(pet.id, p.id);
-        }
+        if (isClay(pet)) window.MeowRenderer.preloadPresetSprites(pet.id, p.id);
         patchSettings({
           presetId: p.id,
           primaryColor: p.primary,
-          secondaryColor: p.secondary
+          secondaryColor: p.secondary || null
         });
         renderAnimalGrid();
         renderColorPresets();
         if (settings.sounds) {
-          const theme = settings.pointerMode === 'themed' ? pet.pointerTheme || 'yarn' : null;
+          const theme = settings.pointerMode === 'themed' ? toyOf(pet).pointerTheme || 'yarn' : null;
           window.MeowSound.play(pet.voice || 'cat', 'click', settings.volume, theme);
         }
       });
       wrap.appendChild(btn);
     });
+  }
+
+  // Bell, bow, scarf, crown, glasses: dotkin's animals can wear one thing at each place.
+  function renderWardrobe(pet) {
+    const bar = $('wardrobeBar'), wrap = $('wardrobePills'), items = pet.engine === 'dotkin' ? Pets.ENGINES.dotkin.wardrobe : [];
+    bar.style.display = items.length ? 'flex' : 'none';
+    $('wardrobeLabel').textContent = isZh() ? '穿戴' : 'Wears';
+    wrap.innerHTML = '';
+    for (const item of items) {
+      const on = settings.wears[item.place] === item.key, btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preset-pill plain' + (on ? ' active' : '');
+      btn.textContent = isZh() ? item.labelZh : item.labelEn;
+      btn.addEventListener('click', () => patchSettings({ wears: Object.assign({}, settings.wears, { [item.place]: on ? null : item.key }) }));
+      wrap.appendChild(btn);
+    }
   }
 
   function renderSwatchRow(containerId, colors, currentColor, onPick) {
@@ -426,15 +503,12 @@
     if (!coreGrid || !spGrid) return;
 
     const dict = t();
-    const curPet = getPetById(settings.animalId, settings.customPets);
-    const curSpDef =
-      window.MeowInteractions && curPet
-        ? window.MeowInteractions.getSpecialInteraction(curPet.id, curPet.archetype)
-        : null;
+    const curPet = petNow();
 
     coreGrid.innerHTML = '';
     ALL_STATES.forEach((key) => {
-      const isOn = settings.actions[key] !== false;
+      const fixed = !isClay(curPet) && !LIVE_SWITCHES.has(key);
+      const isOn = fixed || settings.actions[key] !== false;
       const card = document.createElement('div');
       card.className = 'action-bento-card' + (isOn ? '' : ' off');
       card.dataset.actionCard = key;
@@ -461,25 +535,15 @@
       sl.className = 'slider';
       sw.appendChild(cb);
       sw.appendChild(sl);
-      top.appendChild(sw);
+      if (!fixed) top.appendChild(sw);
 
       const name = document.createElement('div');
       name.className = 'action-bento-name';
-      name.textContent =
-        key === 'special' && curSpDef
-          ? isZh()
-            ? `专属 · ${curSpDef.labelZh}`
-            : `Special · ${curSpDef.labelEn}`
-          : dict.states[key].label;
+      name.textContent = actionText(key, curPet).label;
 
       const desc = document.createElement('div');
       desc.className = 'action-bento-desc';
-      desc.textContent =
-        key === 'special' && curSpDef
-          ? isZh()
-            ? curSpDef.descZh
-            : curSpDef.descEn
-          : dict.states[key].desc;
+      desc.textContent = actionText(key, curPet).desc;
 
       card.appendChild(top);
       card.appendChild(name);
@@ -492,8 +556,10 @@
       coreGrid.appendChild(card);
     });
 
-    // 22 Per-pet signature cursor interaction switches
+    // Signature moves with the pointer: only the clay pets have them.
     spGrid.innerHTML = '';
+    $('specialSectionHead').style.display = spGrid.style.display = isClay(curPet) ? '' : 'none';
+    if (!isClay(curPet)) return;
     const interactions = window.MeowInteractions;
     const specialMasterOn = settings.actions.special !== false;
     $('specialSectionHead').style.opacity = specialMasterOn ? '1' : '0.45';
@@ -543,12 +609,9 @@
   function syncUI() {
     const dict = t();
     const zh = isZh();
-    const pet = getPetById(settings.animalId, settings.customPets);
+    const pet = petNow();
     const pName = petDisplayName(pet);
-    const spDef =
-      window.MeowInteractions && pet
-        ? window.MeowInteractions.getSpecialInteraction(pet.id, pet.archetype)
-        : null;
+    const spDef = specialOf(pet);
     const hostPlatform = (window.meowAPI && window.meowAPI.platform) || 'win32';
 
     // Nav rail labels
@@ -580,7 +643,7 @@
       $('stageSpecialPill').style.display = 'none';
     }
 
-    const activeThemeKey = pet.pointerTheme || 'yarn';
+    const activeThemeKey = toyOf(pet).pointerTheme || 'yarn';
     const activeThemeName = (dict.pointerThemes && dict.pointerThemes[activeThemeKey]) || dict.modeThemed;
     const pointerChipText =
       settings.pointerMode === 'themed'
@@ -622,6 +685,7 @@
     $('shadingTitle').textContent = dict.shadingTitle;
     $('shadingDesc').textContent = zh ? '立体软陶质感' : 'Soft studio light';
     $('toggleShading').checked = settings.shading !== false;
+    for (const id of ['outlineWidthSection', 'clayToggles']) $(id).style.display = isClay(pet) ? '' : 'none'; // only stickers have an edge
     $('outlineTitle').textContent = dict.outlineTitle;
     $('outlineDesc').textContent = zh ? '模切轮廓与投影' : 'Die-cut white border';
     $('toggleOutline').checked = settings.outlineEnabled !== false;
@@ -650,6 +714,12 @@
     $('showInScreenshotsTitle').textContent = dict.showInScreenshotsTitle;
     $('showInScreenshotsDesc').textContent = dict.showInScreenshotsDesc;
     $('toggleShowInScreenshots').checked = !!settings.showInScreenshots;
+    $('hideInFullscreenTitle').textContent = dict.hideInFullscreenTitle;
+    $('hideInFullscreenDesc').textContent = dict.hideInFullscreenDesc;
+    $('toggleHideInFullscreen').checked = settings.hideInFullscreen;
+    $('yieldWhenTypingTitle').textContent = dict.yieldWhenTypingTitle;
+    $('yieldWhenTypingDesc').textContent = dict.yieldWhenTypingDesc;
+    $('toggleYieldWhenTyping').checked = settings.yieldWhenTyping;
 
     $('modeThemedLabel').textContent = zh ? `专属 · ${activeThemeName}` : activeThemeName;
     $('modeThemedSub').textContent = zh ? '3D 软陶专属互动挂件' : '3D clay themed charm';
@@ -699,8 +769,8 @@
     $('safetyDesc').textContent = zh ? '如果原生指针异常隐藏，点击按钮可立即还原' : 'Instantly restore your native OS cursor anytime';
     $('btnRestoreCursor').textContent = dict.restoreCursorBtn;
     $('aboutSub').textContent = zh
-      ? `100% 本地离线 · 免费开源（MIT）· ${BUILTIN_PETS.length} 只 3D 软陶萌宠 · Win / macOS / Linux`
-      : `100% offline · MIT Open Source · ${BUILTIN_PETS.length} 3D Clay Pets · Win / macOS / Linux`;
+      ? `100% 本地离线 · 免费开源 · ${Pets.all.length} 只宠物 · Win / macOS / Linux`
+      : `100% offline · Open source · ${Pets.all.length} pets · Win / macOS / Linux`;
 
     $('allStatesModalTitle').textContent = dict.allStates;
     $('allStatesModalSub').textContent = zh
@@ -744,8 +814,8 @@
     ctx.clearRect(0, 0, 22, 22);
     renderClickMarker(ctx, 11, 11, {
       pointerMode: settings.pointerMode === 'own' ? 'themed' : settings.pointerMode,
-      pointerTheme: (pet && pet.pointerTheme) || 'yarn',
-      petId: pet && pet.id,
+      pointerTheme: toyOf(pet).pointerTheme || 'yarn',
+      petId: toyOf(pet).id,
       pointerColor: settings.pointerColor,
       pointerSize: settings.pointerMode === 'dot' ? 1.2 : settings.pointerMode === 'paw' ? 0.85 : 0.50,
       clickPulse: 0,
@@ -762,8 +832,8 @@
     ctx.clearRect(0, 0, 38, 38);
     renderClickMarker(ctx, 19, 19, {
       pointerMode: 'themed',
-      pointerTheme: (pet && pet.pointerTheme) || 'yarn',
-      petId: pet && pet.id,
+      pointerTheme: toyOf(pet).pointerTheme || 'yarn',
+      petId: toyOf(pet).id,
       pointerColor: settings.pointerColor,
       pointerSize: 0.82,
       clickPulse: 0,
@@ -776,6 +846,7 @@
   function triggerStagePreview(mode) {
     forcedStageMode = mode;
     forcedStageUntil = performance.now() + (mode === 'rest' || mode === 'shake' ? 3200 : 1900);
+    if (live) live.play(mode);
     if (mode === 'click' || mode === 'special') {
       stageClickPulse = 1.0;
       stagePropTimer = 0.62;
@@ -787,8 +858,8 @@
       stageVolumeKind = kinds[(kinds.indexOf(stageVolumeKind) + 1) % kinds.length];
     }
     if (settings.sounds) {
-      const pet = getPetById(settings.animalId, settings.customPets);
-      const theme = settings.pointerMode === 'themed' ? pet.pointerTheme || 'yarn' : null;
+      const pet = petNow();
+      const theme = settings.pointerMode === 'themed' ? toyOf(pet).pointerTheme || 'yarn' : null;
       window.MeowSound.play(pet.voice || 'cat', mode, settings.volume, theme);
     }
     buildStagePreviewRow();
@@ -814,7 +885,7 @@
         stageIsDragging = true;
       }
 
-      if (Math.abs(dx) > 10) {
+      if (Math.abs(dx) > 10 && !live) {
         const sign = dx > 0 ? 1 : -1;
         const now = performance.now();
         if (stageLastDxSign !== 0 && sign !== stageLastDxSign) {
@@ -838,6 +909,13 @@
     stage.addEventListener('mousedown', (e) => {
       if (e.target.closest('button')) return;
       const p = getRel(e);
+      if (live && live.pet) {
+        live.stop();
+        live.pet.press(e.button === 2 ? 1 : e.button === 1 ? 2 : 0);
+        stageClickPulse = 1;
+        stagePropWiggle = 1;
+        return;
+      }
       stageIsDown = true;
       stageIsDragging = false;
       stageDownX = p.x;
@@ -848,7 +926,8 @@
       triggerStagePreview(hitPet ? 'special' : 'click');
     });
 
-    window.addEventListener('mouseup', () => {
+    window.addEventListener('mouseup', (e) => {
+      if (live && live.pet) live.pet.release(e.button === 2 ? 1 : e.button === 1 ? 2 : 0);
       stageIsDown = false;
       stageIsDragging = false;
     });
@@ -857,6 +936,7 @@
       'wheel',
       (e) => {
         e.preventDefault();
+        if (live && live.pet) return live.pet.wheel(-e.deltaY);
         stageRollAngle += (e.deltaY > 0 ? 1 : -1) * 0.7;
         forcedStageMode = 'scroll';
         forcedStageUntil = performance.now() + 800;
@@ -941,7 +1021,7 @@
   }
 
   function exportCurrentPet() {
-    const pet = getPetById(settings.animalId, settings.customPets);
+    const pet = petNow();
     const payload = {
       format: 'meow-cursor-pet-v1',
       nameEn: pet.nameEn,
@@ -970,13 +1050,14 @@
 
   // ==================== ANIMATION LOOP ====================
   let lastAnimMs = performance.now();
+  const clampTo = (v, most) => Math.max(-most, Math.min(most, v));
 
   function renderFrame(nowMs) {
     const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastAnimMs) / 1000));
     lastAnimMs = nowMs;
     const tSec = nowMs / 1000;
 
-    const pet = getPetById(settings.animalId, settings.customPets);
+    const pet = petNow();
     const baseStyle = {
       presetId: settings.presetId || null,
       primaryColor: settings.primaryColor || pet.defaultPrimary,
@@ -1048,6 +1129,34 @@
       sctx.stroke();
       sctx.restore();
 
+      if (!isClay(pet)) {
+        const s = liveStage(pet), feetY = py + 2;
+        // It may walk about on the plinth, no further.
+        s.hand = stageHovering ? { x: clampTo(stagePointerX - cx, 92), y: clampTo(stagePointerY - feetY, 30) } : null;
+        if (s.step(dt)) Pets.refresh([s.pet], dt);
+        if (stageClickPulse > 0) stageClickPulse = Math.max(0, stageClickPulse - dt * 3.5);
+        if (stagePropWiggle > 0) stagePropWiggle = Math.max(0, stagePropWiggle - dt * 2.5);
+        if (forcedStageMode && nowMs > forcedStageUntil) {
+          forcedStageMode = null;
+          buildStagePreviewRow();
+        }
+        s.draw(sctx, cx, feetY);
+        if (settings.pointerMode !== 'own') {
+          renderClickMarker(sctx, stageHovering ? stagePointerX : cx - 72, stageHovering ? stagePointerY : cy + 32, {
+            pointerMode: settings.pointerMode,
+            pointerTheme: toyOf(pet).pointerTheme || 'yarn',
+            petId: toyOf(pet).id,
+            pointerColor: settings.pointerColor,
+            pointerSize: (settings.pointerSize || 1) * 1.18,
+            clickPulse: stageClickPulse,
+            propSpin: 0,
+            propWiggle: stagePropWiggle,
+            time: tSec,
+            walkPhase: 0
+          });
+        }
+      } else {
+      if (live) dropLive();
       const prevStagePetX = stagePetX;
       let mode = 'idle';
       let actionProgress = 0;
@@ -1223,8 +1332,8 @@
         if (settings.pointerMode === 'own') return;
         renderClickMarker(sctx, markerX, markerY, {
           pointerMode: settings.pointerMode,
-          pointerTheme: pet.pointerTheme || 'yarn',
-          petId: pet.id,
+          pointerTheme: toyOf(pet).pointerTheme || 'yarn',
+          petId: toyOf(pet).id,
           pointerColor: settings.pointerColor,
           pointerSize: (settings.pointerSize || 1) * 1.18,
           clickPulse: stageClickPulse,
@@ -1239,8 +1348,8 @@
         if (settings.pointerMode !== 'themed' && mode !== 'special') return;
         renderPropInteraction(sctx, petDrawX, petDrawY, markerX, markerY, {
           pointerMode: settings.pointerMode,
-          pointerTheme: pet.pointerTheme || 'yarn',
-          petId: pet.id,
+          pointerTheme: toyOf(pet).pointerTheme || 'yarn',
+          petId: toyOf(pet).id,
           pointerColor: settings.pointerColor,
           pointerSize: (settings.pointerSize || 1) * 1.18,
           petScale: Math.max(0.75, Math.min(1.24, settings.scale || 1)) * 1.56,
@@ -1280,6 +1389,7 @@
         drawStageInteraction();
         drawStagePet();
       }
+      }
     }
 
     // 2. Helper to render mini animated previews (used by Actions View 9 cards & All States Modal)
@@ -1289,6 +1399,15 @@
       const w = canvas.width;
       const h = canvas.height;
       cctx.clearRect(0, 0, w, h);
+      if (!isClay(pet)) {
+        const s = liveCard(pet, mode), k = w / (renderScale > 1 ? 118 : 104);
+        s.step(dt);
+        cctx.save();
+        cctx.scale(k, k);
+        s.draw(cctx, w / k / 2, (h / k) * 0.84, true);
+        cctx.restore();
+        return;
+      }
 
       let buf = thumbBuffers.get(mode);
       if (!buf) {
@@ -1345,8 +1464,8 @@
         const propY = h * 0.66;
         renderPropInteraction(cctx, petX, petY, propX, propY, {
           pointerMode: 'themed',
-          pointerTheme: pet.pointerTheme || 'yarn',
-          petId: pet.id,
+          pointerTheme: toyOf(pet).pointerTheme || 'yarn',
+          petId: toyOf(pet).id,
           pointerColor: settings.pointerColor,
           pointerSize: 1.05,
           petScale: renderScale * 0.92,
@@ -1361,8 +1480,8 @@
         });
         renderClickMarker(cctx, propX, propY, {
           pointerMode: 'themed',
-          pointerTheme: pet.pointerTheme || 'yarn',
-          petId: pet.id,
+          pointerTheme: toyOf(pet).pointerTheme || 'yarn',
+          petId: toyOf(pet).id,
           pointerColor: settings.pointerColor,
           pointerSize: 1.1,
           clickPulse: Math.max(0, 1 - cycle * 1.5),
@@ -1384,6 +1503,15 @@
       document.querySelectorAll('.modal-state-card').forEach((card) => {
         renderMiniState(card.querySelector('canvas'), card.dataset.modalState, 1.2);
       });
+    }
+
+    if (liveCards.size) {
+      if (activeView !== 'actions' && !isAllStatesOpen) {
+        for (const c of liveCards.values()) c.free();
+        liveCards.clear();
+      } else {
+        Pets.refresh([...liveCards.values()].map((c) => c.pet).filter(Boolean), dt);
+      }
     }
 
     requestAnimationFrame(renderFrame);
@@ -1443,6 +1571,8 @@
     $('toggleShowInScreenshots').addEventListener('change', (e) =>
       patchSettings({ showInScreenshots: e.target.checked })
     );
+    $('toggleHideInFullscreen').addEventListener('change', (e) => patchSettings({ hideInFullscreen: e.target.checked }));
+    $('toggleYieldWhenTyping').addEventListener('change', (e) => patchSettings({ yieldWhenTyping: e.target.checked }));
     document.querySelectorAll('.pointer-card').forEach((card) => {
       card.addEventListener('click', () => patchSettings({ pointerMode: card.dataset.mode }));
     });
@@ -1454,7 +1584,7 @@
     $('toggleSounds').addEventListener('change', (e) => {
       patchSettings({ sounds: e.target.checked });
       if (e.target.checked) {
-        const pet = getPetById(settings.animalId, settings.customPets);
+        const pet = petNow();
         window.MeowSound.play(pet.voice || 'cat', 'click', settings.volume);
       }
     });
@@ -1463,7 +1593,7 @@
     });
     $('rangeVolume').addEventListener('change', () => {
       if (settings.sounds) {
-        const pet = getPetById(settings.animalId, settings.customPets);
+        const pet = petNow();
         window.MeowSound.play(pet.voice || 'cat', 'click', settings.volume);
       }
     });
@@ -1543,9 +1673,20 @@
   bindEvents();
   syncUI();
 
+  // Their cards show a picture as soon as their engine is there.
+  for (const name of Pets.ORDER) {
+    Pets.load(name).then(
+      () => activeView === 'pets' && renderAnimalGrid(),
+      () => {
+        portraits.clear();
+        syncUI(); // without those this computer cannot draw
+      }
+    );
+  }
+
   if (window.MeowRenderer && window.MeowRenderer.onSpriteLoaded) {
     window.MeowRenderer.onSpriteLoaded(() => {
-      const pet = getPetById(settings.animalId, settings.customPets);
+      const pet = petNow();
       drawStageToyChipIcon(pet);
       drawThemedPointerPreviewIcon(pet);
       if (activeView === 'pets') renderAnimalGrid();
@@ -1554,27 +1695,12 @@
   }
 
   if (window.meowAPI) {
-    window.meowAPI.getSettings().then((loaded) => {
-      if (loaded) {
-        settings = Object.assign({}, DEFAULT_SETTINGS, loaded);
-        settings.actions = Object.assign({}, DEFAULT_SETTINGS.actions, loaded.actions);
-        settings.specialActions = Object.assign({}, DEFAULT_SETTINGS.specialActions, loaded.specialActions);
-      }
+    const take = (next) => {
+      settings = complete(next);
       syncUI();
-    });
-
-    window.meowAPI.onSettingsUpdated((next) => {
-      settings = Object.assign({}, DEFAULT_SETTINGS, next);
-      settings.actions = Object.assign({}, DEFAULT_SETTINGS.actions, next && next.actions);
-      settings.specialActions = Object.assign({}, DEFAULT_SETTINGS.specialActions, next && next.specialActions);
-      syncUI();
-    });
-
-    if (window.meowAPI.onPermissionNeeded) {
-      window.meowAPI.onPermissionNeeded(() => {
-        showToast(t().macAccessibilityHint || 'Grant Accessibility permission in System Settings');
-      });
-    }
+    };
+    window.meowAPI.getSettings().then((loaded) => loaded && take(loaded));
+    window.meowAPI.onSettingsUpdated(take);
   } else {
     syncUI();
   }

@@ -1,0 +1,95 @@
+// The parts of the main process that need no window: what the helpers say, and old settings.
+const test = require('node:test');
+const assert = require('node:assert');
+const { EventEmitter } = require('events');
+const { Mouse, parseLine } = require('../src/main/hook');
+const { Desk } = require('../src/main/desk');
+const { complete, DEFAULT_SETTINGS } = require('../src/shared/config');
+
+const same = (p) => p;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+class Told extends EventEmitter {
+  say(...lines) {
+    this.emit('lines', lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))));
+  }
+  stop() {}
+}
+
+test('every line of the mouse becomes an event', () => {
+  const half = (p) => ({ x: p.x / 2, y: p.y / 2 });
+  assert.deepEqual(parseLine('M 10 -20', half), { type: 'move', x: 5, y: -10 });
+  assert.deepEqual(parseLine('D 1 10 20', half), { type: 'down', button: 1, x: 5, y: 10 });
+  assert.deepEqual(parseLine('U 2 10 20', same), { type: 'up', button: 2, x: 10, y: 20 });
+  assert.deepEqual(parseLine('W -120 3 4', same), { type: 'wheel', delta: -120, x: 3, y: 4 });
+  assert.deepEqual(parseLine('V up 0.50', same), { type: 'volume', kind: 'up', level: 0.5 });
+  assert.deepEqual(parseLine('V mute', same), { type: 'volume', kind: 'mute', level: undefined });
+  assert.deepEqual(parseLine('C ibeam', same), { type: 'cursorKind', kind: 'ibeam' });
+  assert.deepEqual(parseLine('K', same), { type: 'typed' });
+  for (const odd of ['', 'M', 'M 1', 'M x y', 'D 0 1', 'PONG', 'V', 'C']) assert.ok(!parseLine(odd, same), odd);
+});
+
+test('a fast mouse is thinned out, but no click is lost or overtaken', async () => {
+  const helper = new Told(), mouse = new Mouse(helper, { toDip: same, pointer: () => ({ x: 0, y: 0 }) }), heard = [];
+  mouse.on('event', (e) => heard.push(e));
+  for (let i = 0; i < 200; i++) helper.say(`M ${i} 0`);
+  helper.say('M 500 1', 'M 501 1', 'D 0 501 1', 'M 502 1', 'U 0 502 1', 'M 600 5');
+  await wait(30);
+  const moves = heard.filter((e) => e.type === 'move');
+  assert.ok(moves.length < 40, `${moves.length} moves`);
+  const kinds = heard.map((e) => e.type).join(' ');
+  assert.match(kinds, /move down move up move$/);
+  assert.equal(heard[heard.length - 1].x, 600, 'the last place always arrives');
+  const down = heard.findIndex((e) => e.type === 'down');
+  assert.equal(heard[down - 1].x, 501, 'the pointer is there before it clicks');
+  assert.deepEqual(mouse.at, { x: 600, y: 5 });
+});
+
+test('without a helper the pointer is asked for', async () => {
+  const helper = new Told(), at = { x: 1, y: 1 }, heard = [];
+  const warn = console.warn;
+  console.warn = () => {};
+  const mouse = new Mouse(helper, { toDip: same, pointer: () => at });
+  mouse.on('event', (e) => heard.push(e));
+  helper.emit('missing', 'test');
+  console.warn = warn;
+  await wait(50);
+  at.x = 9;
+  await wait(50);
+  assert.deepEqual(heard.map((e) => e.x), [1, 9]);
+  mouse.stop();
+});
+
+test('what the helper says about the desktop is kept in the coordinates of the app', () => {
+  const helper = new Told(), kinds = [];
+  const desk = new Desk(helper, { toDip: (r) => ({ x: r.x / 2, y: r.y / 2, width: r.width / 2, height: r.height / 2 }) });
+  desk.on('change', (k) => kinds.push(k));
+  helper.say(
+    { t: 'desk', screens: [{ at: [0, 0, 3840, 2160], work: [0, 0, 3840, 2064], bar: [0, 2064, 3840, 96], edge: 'bottom', autohide: false, icons: [[100, 2070, 80, 80]], exact: true, full: false }] },
+    { t: 'windows', list: [[7, 100, 200, 800, 600, 1], [8, 0, 0, 90, 90, 0]] },
+    'no JSON at all',
+    { t: 'track', id: 7, at: [110, 200, 800, 600] },
+    { t: 'lost', id: 7 },
+    { t: 'sound', level: 0.4 },
+    { t: 'ax', allowed: false }
+  );
+  assert.deepEqual(kinds, ['screens', 'windows', 'track', 'track', 'sound', 'allowed']);
+  assert.deepEqual(desk.screens[0].bar, { x: 0, y: 1032, width: 1920, height: 48 });
+  assert.deepEqual(desk.screens[0].icons, [{ x: 50, y: 1035, width: 40, height: 40 }]);
+  assert.deepEqual(desk.windows[0], { x: 50, y: 100, width: 400, height: 300, id: 7, solid: true });
+  assert.equal(desk.isFull({ x: 0, y: 0, width: 1920, height: 1080 }), false);
+  helper.emit('gone', 1);
+  assert.deepEqual([desk.screens, desk.windows, desk.sound], [[], [], 0], 'nothing stale is left when it has ended');
+});
+
+test('settings of an older version are completed, not thrown away', () => {
+  const old = { animalId: 'tabby', actions: { scroll: false }, specialActions: { tabby: false }, customPets: [{ id: 'x' }], scale: 1.4 };
+  const s = complete(old);
+  assert.equal(s.animalId, 'tabby');
+  assert.equal(s.actions.scroll, false);
+  assert.equal(s.actions.click, true, 'an action it did not know yet is on');
+  assert.deepEqual(s.specialActions.tabby, false);
+  assert.equal(s.hideInFullscreen, DEFAULT_SETTINGS.hideInFullscreen);
+  assert.deepEqual(s.wears, { neck: null, head: null, face: null });
+  assert.notEqual(s.wears, DEFAULT_SETTINGS.wears, 'the defaults are not handed out themselves');
+  for (const broken of [null, undefined, 7, 'x', [], { actions: null }, { actions: 3 }]) assert.equal(complete(broken).actions.move, true);
+});

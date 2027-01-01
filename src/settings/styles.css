@@ -593,6 +593,38 @@ html, body {
 }
 
 /* ==================== VIEW 1: PETS BENTO COLLECTION ==================== */
+/* What they are drawn like: one strip, the chosen part raised */
+.style-bar {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  margin-bottom: 10px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+}
+.style-tab {
+  flex: 1;
+  padding: 7px 4px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.style-tab:hover {
+  color: var(--ink);
+}
+.style-tab.active {
+  background: var(--surface);
+  color: var(--accent-deep);
+  box-shadow: var(--shadow-sm);
+}
+
 .category-bar {
   display: flex;
   align-items: center;
@@ -819,6 +851,9 @@ html, body {
   color: var(--ink);
   cursor: pointer;
   transition: all 0.15s ease;
+}
+.preset-pill.plain {
+  padding: 5px 11px;
 }
 .preset-pill.active {
   background: var(--accent-soft);

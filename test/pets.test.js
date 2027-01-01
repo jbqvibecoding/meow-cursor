@@ -177,8 +177,8 @@ test('no animal is cut off at the edge of its picture', async () => {
     }
   };
   for (const spec of Pets.all.filter((p) => p.engine === 'dotkin' || p.engine === 'schnauzer')) {
-    // With a bell, a crown and glasses on, when there are any
-    const p = make(Pets, spec, { x: 300, y: 300, style: { wears: { neck: 2, head: 3, face: 4 } } });
+    // With a scarf, a crown and glasses on, when there are any
+    const p = make(Pets, spec, { x: 300, y: 300, style: { wears: { neck: 'scarf', head: 'crown', face: 'glasses' } } });
     let picture = null;
     p.sheet = () => ({ putImageData: (i) => (picture = i) });
     p.canvas = {};

@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # "[pictures]" in the commit message prints them into the log too (test/log-picture.js turns them back).
+  PICTURES_IN_LOG: ${{ contains(github.event.head_commit.message, '[pictures]') && '1' || '' }}
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -41,6 +45,9 @@ jobs:
       - run: npm ci
       - name: Compile the native helper
         run: npm run build:hook
+      - name: What the helper can do here
+        if: matrix.id != 'linux'
+        run: ./native/bin/${{ matrix.id }}-hook --selftest
       - name: Tests
         run: npm test
 
@@ -52,6 +59,17 @@ jobs:
         env:
           SOFTWARE_GL: 1
         run: xvfb-run -a npx electron --no-sandbox test/sheet/run.js shots/pets.png
+
+      # The app itself, with a mouse and a desktop that are only told to it, and then with the real ones.
+      - name: Play the scenes (Windows, macOS)
+        if: matrix.id != 'linux'
+        shell: bash
+        run: for s in pointer manners real; do npx electron test/app/run.js $s shots || failed=1; done; exit ${failed:-0}
+      - name: Play the scenes (Linux)
+        if: matrix.id == 'linux'
+        env:
+          SOFTWARE_GL: 1
+        run: for s in pointer manners; do xvfb-run -a -s '-screen 0 1280x720x24' npx electron --no-sandbox test/app/run.js $s shots || failed=1; done; exit ${failed:-0}
 
       - name: Package for Windows
         if: matrix.id == 'win'
