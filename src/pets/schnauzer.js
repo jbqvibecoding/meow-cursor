@@ -29,6 +29,7 @@
       wasm.area(this.me, x - this.offX, y - this.offY, w, h);
     }
     onPointer(x, y) {
+      this.seen = [x, y];
       wasm.pointer(this.me, x, y);
     }
     press(button) {
@@ -103,6 +104,18 @@
     }
     lying() {
       return DOWN.has(this.clip);
+    }
+    dozing() {
+      return this.clip === 6;
+    }
+    // It lies down in one of two ways. Flat on its belly it stays awake for ever, so a nudge makes it try again.
+    nap() {
+      const [x, y] = this.seen || [this.ex, this.ey];
+      for (let t = 0; t < 400 && this.clip !== 6; t += 0.05) {
+        if (this.clip === 16) wasm.pointer(this.me, x + 12, y);
+        this.step(0.05);
+        wasm.pointer(this.me, x, y);
+      }
     }
     reach() {
       return 41.8 * UNIT * this.scale;

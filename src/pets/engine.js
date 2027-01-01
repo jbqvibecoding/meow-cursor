@@ -113,6 +113,7 @@
     nap() {
       for (let t = 0; t < 130 && !this.dozing(); t += 0.05) this.step(0.05);
     }
+    // Is it really asleep? Some lie down for other reasons too.
     dozing() {
       return this.lying();
     }

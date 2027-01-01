@@ -413,15 +413,16 @@
     }
     // A hand is on it: it holds still, and the longer it is stroked the more it likes it. In the end it falls asleep.
     *attend() {
-      const b = this.body, w = this.world, p = w.pointer, slept = b.asleep;
-      if (!slept) b.halt();
+      const b = this.body, w = this.world, p = w.pointer;
+      let asleep = b.pet.dozing();
+      if (!asleep) b.halt();
       b.still = true;
-      let asleep = slept;
       this.nextHeart = 0.5;
       try {
         while (this.sinceHover < 0.9) {
+          asleep = b.pet.dozing();
           const h = b.headAt(), much = clamp((this.strokes - 14) / 55, 0, 1), lean = clamp((p.x - h.x) / (h.r * 1.5), -1, 1);
-          b.pet.stroke(much, lean, p.x, p.y);
+          b.pet.stroke(asleep ? 0 : much, lean, p.x, p.y); // one that sleeps sleeps on
           b.swayTo = asleep ? 0 : lean * much * 5 * w.scale;
           this.nextHeart -= this.dt;
           if (much > 0.3) {
@@ -431,7 +432,6 @@
             if (this.nextHeart <= 0) this.heart();
           }
           if (!asleep && this.loved > 7) {
-            asleep = true;
             b.pet.stroke(0);
             b.nap();
           }

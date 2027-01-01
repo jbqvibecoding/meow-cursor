@@ -114,6 +114,8 @@
     // Lies down and sleeps, right here. (In the time that is skipped some engines would take a few steps.)
     nap() {
       const p = this.pet, x = p.x;
+      this.halt();
+      p.lead(this.led);
       p.nap();
       this.led = this.to = this.led + x - p.x;
       p.place(x, this.y);

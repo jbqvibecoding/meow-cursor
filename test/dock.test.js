@@ -115,6 +115,7 @@ test('a stroked pet stays below the hand and likes it, and in the end it falls a
       for (let i = 0; i < 80; i++) to(from + (i % 2 ? -13 : 13), at.y, 0.1);
       assert.ok(Math.abs(r.x - x) < 3, `${id}: it slips away by ${Math.round(r.x - x)}`);
       assert.ok(r.mind.loved > 5 && r.asleep, `${id}: ${r.mind.loved} s, ${r.pet.act}`);
+      w.free();
     }
   }
 });
